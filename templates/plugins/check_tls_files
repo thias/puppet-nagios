@@ -5,6 +5,10 @@ import os
 import datetime
 import argparse
 import re
+import warnings
+
+# pyOpenSSL >= 24.3 deprecates X509.get_subject(), keep using it but don't print the warning
+warnings.filterwarnings('ignore', category=DeprecationWarning, message='X509.get_subject')
 
 def getSubject(subj):
     subj_name = []
