@@ -939,12 +939,17 @@ def check_node_replica_lag():
                     },
                 )
 
-            # Retrieve lag value
+            # Retrieve lag value. The /cluster endpoint reports lag in bytes
+            # (patronictl converts it to MB for display), so convert it here.
             try:
-                lag = int(member.get("lag"))
-            except TypeError:
-                # Edge case: lag not reported in the API response
-                return nagios_unknown("Cannot retrieve lag for replica")
+                lag_bytes = int(member.get("lag"))
+            except (TypeError, ValueError):
+                # Edge case: lag not reported in the API response, or
+                # "unknown" (e.g. the replica is stopped)
+                return nagios_unknown(
+                    f"Cannot retrieve lag for replica (got {member.get('lag')!r})"
+                )
+            lag = round(lag_bytes / 1024 / 1024, 2)
 
             if lag >= int(args.critical):
                 callback = nagios_critical
