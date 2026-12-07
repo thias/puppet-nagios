@@ -5,7 +5,7 @@ binaries_consul = [
 ]
 
 binaries_consul.each do |filename|
-  if File.exists?(filename)
+  if File.exist?(filename)
     Facter.add('nagios_consul') { setcode { true } }
   end
 end

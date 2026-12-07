@@ -9,6 +9,7 @@
 * Fix check_disk permission denied on RHEL10 by excluding /run/credentials.
 * Add Valkey and Sentinel authentication support for Redis checks.
 * Silence tls_files check warning with pyOpenSSL >= 24.3.
+* Fix deprecated File.exists? to File.exist? globally.
 
 #### 2018-10-31 - 2.0.0
 * Restart service after resources are purged (#79, @vchepkov).

@@ -9,7 +9,7 @@ binaries = [
 
 mainfact = false
 binaries.each do |filename|
-  if File.exists?(filename)
+  if File.exist?(filename)
     mainfact = true
     # Create a specific nagios_httpd_<exename> fact
     Facter.add('nagios_httpd_' + filename[/[^\/]+$/]) { setcode { true } }

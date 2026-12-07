@@ -4,7 +4,7 @@ binaries_redis = [
   '/usr/bin/valkey-server',
 ]
 binaries_redis.each do |filename|
-  if File.exists?(filename)
+  if File.exist?(filename)
     Facter.add('nagios_redis') { setcode { true } }
   end
 end

@@ -1,5 +1,5 @@
 # Create custom nagios_rabbitmq fact
-if File.exists?('/sbin/rabbitmq-server')
+if File.exist?('/sbin/rabbitmq-server')
   Facter.add('nagios_rabbitmq') { setcode { true } }
 end
 

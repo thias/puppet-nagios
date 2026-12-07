@@ -10,7 +10,7 @@ binaries_patroni = [
 ]
 
 binaries_patroni.each do |filename|
-  if File.exists?(filename)
+  if File.exist?(filename)
     Facter.add('nagios_patroni') { setcode { true } }
   end
 end

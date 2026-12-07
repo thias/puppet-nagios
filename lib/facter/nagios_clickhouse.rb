@@ -6,12 +6,12 @@ binaries_clickhouse = [
 cluster_name_file = '/var/lib/clickhouse/cluster_name'
 
 binaries_clickhouse.each do |filename|
-  if File.exists?(filename)
+  if File.exist?(filename)
     Facter.add('nagios_clickhouse') { setcode { true } }
   end
 end
 
-if File.exists?(cluster_name_file)
+if File.exist?(cluster_name_file)
   cluster_name = File.read(cluster_name_file)
   Facter.add('nagios_clickhouse_cluster_name') { setcode { cluster_name } }
 end
