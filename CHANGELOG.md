@@ -1,3 +1,4 @@
+#### 2026-12-15 - 2.0.1
 * Fix nrpe with sudo and SELinux enforcing on RHEL 7.6.
 * Add support for passing user, pass and bucket to couchbase check.
 * Fix SELinux detection in permissive mode.
@@ -10,6 +11,12 @@
 * Add Valkey and Sentinel authentication support for Redis checks.
 * Silence tls_files check warning with pyOpenSSL >= 24.3.
 * Fix deprecated File.exists? to File.exist? globally.
+* Add uptime check (#224, @osgpcq).
+* Add opensearch checks (#228, @jpfir).
+* Add optional log archives retention mtime (#230, @jpfir).
+* Add NVidia GPU check (#234, @jpfir).
+* Add journal check to service check (#236, @jpfir).
+* Make paths configurable for pnp4nagios (#145, @towo).
 
 #### 2018-10-31 - 2.0.0
 * Restart service after resources are purged (#79, @vchepkov).
