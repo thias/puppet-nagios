@@ -1,0 +1,178 @@
+#!<%= scope['::nagios::params::python_2_vs_3_interpreter'] %>
+"""
+Nagios plugin to check for sustained CPU usage.
+
+The kernel keeps running totals of the CPU time in /proc/stat. They are saved
+on each run, and compared with the ones from earlier runs to get the real
+average usage over the last minutes, instead of measuring only a few seconds.
+
+- iowait is not counted as CPU usage, it is only reported as perfdata
+- steal is counted as CPU usage, since the system did want to use that time
+- the history is ignored after a reboot, or if the check did not run for long
+"""
+
+from __future__ import print_function
+
+import argparse
+import json
+import os
+import sys
+import tempfile
+
+OK, WARNING, CRITICAL, UNKNOWN = range(4)
+LABELS = ('OK', 'WARNING', 'CRITICAL', 'UNKNOWN')
+
+PROC_STAT = '/proc/stat'
+PROC_UPTIME = '/proc/uptime'
+PROC_BOOT_ID = '/proc/sys/kernel/random/boot_id'
+
+# Runs are never exactly on time, so accept slightly shorter periods (90%)
+MIN_PERIOD = 0.9
+# ... and refuse much longer ones, which say little about the recent usage
+MAX_PERIOD = 2
+# Do not save samples closer than this, in seconds
+MIN_SAMPLE_AGE = 10
+
+
+class CheckError(Exception):
+    pass
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        # The default exit code is 2, which would be CRITICAL
+        raise CheckError(message)
+
+
+def parse_args(argv):
+    parser = Parser(description='Check for sustained CPU usage.')
+    parser.add_argument('-w', '--warning', type=float, default=90,
+                        help='average CPU usage for WARNING, in %% (default: 90)')
+    parser.add_argument('-c', '--critical', type=float, default=95,
+                        help='average CPU usage for CRITICAL, in %% (default: 95)')
+    parser.add_argument('--warn-duration', type=int, default=10,
+                        help='minutes to average for WARNING (default: 10)')
+    parser.add_argument('--crit-duration', type=int, default=15,
+                        help='minutes to average for CRITICAL (default: 15)')
+    parser.add_argument('--state-file', default='/var/tmp/check_cpu_persistent.json',
+                        help='file to save the history (default: %(default)s)')
+    args = parser.parse_args(argv)
+    if not 0 < args.warning <= args.critical <= 100:
+        raise CheckError('thresholds must be 0 < warning <= critical <= 100')
+    if args.warn_duration < 1 or args.crit_duration < 1:
+        raise CheckError('durations must be at least 1 minute')
+    return args
+
+
+def read_file(path):
+    with open(path) as f:
+        return f.read()
+
+
+def read_sample():
+    """Return the current uptime and CPU totals since boot."""
+    fields = read_file(PROC_STAT).split('\n', 1)[0].split()
+    if len(fields) < 9 or fields[0] != 'cpu':
+        raise CheckError('unexpected format of %s' % PROC_STAT)
+    # user nice system idle iowait irq softirq steal, then guest and guest_nice
+    # which have to be skipped, as they are already included in user and nice
+    values = [int(v) for v in fields[1:9]]
+    idle, iowait = values[3], values[4]
+    total = sum(values)
+    return {
+        'uptime': float(read_file(PROC_UPTIME).split()[0]),
+        'busy': total - idle - iowait,
+        'iowait': iowait,
+        'total': total,
+    }
+
+
+def load_samples(path, boot_id):
+    """Return the saved samples, or none if they are missing or not usable."""
+    if not os.path.exists(path):
+        return []
+    content = read_file(path)
+    try:
+        state = json.loads(content)
+        if state['boot_id'] != boot_id:
+            return []
+        return [dict((k, float(s[k])) for k in ('uptime', 'busy', 'iowait', 'total'))
+                for s in state['samples']]
+    except (ValueError, KeyError, TypeError):
+        # Corrupted, just start again
+        return []
+
+
+def save_samples(path, boot_id, samples):
+    """Replace the file at once, so that it can never be partially written."""
+    fd, tmp = tempfile.mkstemp(prefix='.check_cpu_persistent.', dir=os.path.dirname(path) or '.')
+    try:
+        with os.fdopen(fd, 'w') as f:
+            json.dump({'boot_id': boot_id, 'samples': samples}, f)
+        os.rename(tmp, path)
+    except Exception:
+        os.unlink(tmp)
+        raise
+
+
+def average(samples, now, minutes):
+    """Return the average usage for the last minutes, None without enough history."""
+    period = minutes * 60
+    for old in sorted(samples, key=lambda s: s['uptime'], reverse=True):
+        age = now['uptime'] - old['uptime']
+        if age < period * MIN_PERIOD:
+            continue
+        total = now['total'] - old['total']
+        if age > period * MAX_PERIOD or total <= 0:
+            return None
+        # The kernel does not guarantee that iowait never decreases
+        return dict((k, min(100, max(0, 100.0 * (now[k] - old[k]) / total)))
+                    for k in ('busy', 'iowait'))
+    return None
+
+
+def check(args):
+    boot_id = read_file(PROC_BOOT_ID).strip()
+    now = read_sample()
+    samples = load_samples(args.state_file, boot_id)
+
+    warn = average(samples, now, args.warn_duration)
+    crit = average(samples, now, args.crit_duration)
+
+    max_age = max(args.warn_duration, args.crit_duration) * 60 * MAX_PERIOD
+    samples = [s for s in samples if 0 <= now['uptime'] - s['uptime'] <= max_age]
+    if not samples or now['uptime'] - max(s['uptime'] for s in samples) >= MIN_SAMPLE_AGE:
+        samples.append(now)
+    save_samples(args.state_file, boot_id, samples)
+
+    if crit and crit['busy'] >= args.critical:
+        status = CRITICAL
+    elif warn and warn['busy'] >= args.warning:
+        status = WARNING
+    else:
+        status = OK
+
+    averages = ['%.1f%% over %d min' % (avg['busy'], minutes)
+                for avg, minutes in ((warn, args.warn_duration), (crit, args.crit_duration))
+                if avg]
+    if not averages:
+        return status, 'collecting data, not enough history yet'
+    message = 'average usage %s' % ', '.join(averages)
+    # Always the same perfdata, since graphs don't expect it to change
+    if warn and crit:
+        message += ' | cpu_warn=%.1f%%;%g;;0;100 cpu_crit=%.1f%%;;%g;0;100 iowait=%.1f%%;;;0;100' % (
+            warn['busy'], args.warning, crit['busy'], args.critical, crit['iowait'])
+    return status, message
+
+
+def main(argv):
+    try:
+        status, message = check(parse_args(argv))
+    except Exception as e:
+        status, message = UNKNOWN, str(e) or repr(e)
+    print('CPU %s: %s' % (LABELS[status], message))
+    return status
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

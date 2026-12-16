@@ -589,6 +589,9 @@ class nagios::server (
   nagios_command { 'check_nrpe_cpu':
     command_line => "${nrpe} -c check_cpu",
   }
+  nagios_command { 'check_nrpe_cpu_persistent':
+    command_line => "${nrpe} -c check_cpu_persistent",
+  }
   nagios_command { 'check_nrpe_couchbase':
     command_line => "${nrpe} -c check_couchbase",
   }
