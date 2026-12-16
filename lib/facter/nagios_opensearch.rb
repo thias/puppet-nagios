@@ -7,7 +7,7 @@ binaries = [
   ]
 
 binaries.each do |filename|
-  if File.exists?(filename)
+  if File.exist?(filename)
     Facter.add('nagios_opensearch') { setcode { true } }
   end
 end

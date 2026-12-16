@@ -1,5 +1,4 @@
 class nagios::check::opensearch (
-  # Absent by default for testing
   Enum['present','absent']           $ensure                   = 'present',
   String                             $args                     = '',
   Optional[String]                   $host                     = '127.0.0.1',
@@ -56,14 +55,13 @@ class nagios::check::opensearch (
   $globalargs = strip("${arg_h}${arg_p}${arg_n}${arg_u}${arg_pass}${arg_enodes}${args}")
 
   # We need jq and bc installed
-  $packages = [ 'bc' , 'jq' ]
-  $packages.each |$package_name| {
-    package { $package_name: ensure => installed }
+  if $ensure != 'absent' {
+    ensure_packages(['bc', 'jq'], { 'ensure' => 'installed' })
   }
 
   # Custom check script
   file { '/usr/lib64/nagios/plugins/opensearch_check_nrpe.sh':
-    ensure => file,
+    ensure => $ensure,
     owner  => 'root',
     group  => 'root',
     mode   => '0755',

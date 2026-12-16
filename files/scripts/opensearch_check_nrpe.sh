@@ -153,6 +153,8 @@ verify_connection_and_auth
 
 # Enhanced CURL execution with error handling for subsequent calls
 # Adds -f (fail on HTTP error) so we don't accidentally pass HTML error pages to jq
+# Only for JSON responses. Since it runs in a subshell, callers must handle the failure:
+#   response=$(execute_curl "$url") || { echo "$response"; exit 2; }
 execute_curl() {
   local url=$1
   response=$(curl -f $CURL_OPTS --config - "$url" 2>&1 <<EOF
@@ -208,7 +210,7 @@ get_nodes_stats() {
   if [[ -n "$node_name" ]]; then
     url="$OPENSEARCH_URL/_nodes/$node_name/stats"
   fi
-  echo $(execute_curl "$url")
+  execute_curl "$url"
 }
 
 # Function to get disk space usage
@@ -217,7 +219,8 @@ check_disk_usage() {
   if [[ -z "$CRIT_THRESHOLD" ]]; then CRIT_THRESHOLD=90; fi
   validate_thresholds
 
-  local response=$(execute_curl "$OPENSEARCH_URL/_cat/allocation?format=json")
+  local response
+  response=$(execute_curl "$OPENSEARCH_URL/_cat/allocation?format=json") || { echo "$response"; exit 2; }
   local node_info=$(echo "$response" | jq -r --arg node "$CURRENT_NODE" '.[] | select(.node == $node)')
   local percent=$(echo "$node_info" | jq -r '.["disk.percent"] // "n/a"')
 
@@ -248,33 +251,37 @@ check_disk_usage() {
 
 # Function to get thread pool queue size
 check_thread_pool_queues() {
-  local response=$(execute_curl "$OPENSEARCH_URL/_cat/thread_pool/search?h=node_name,queue&v")
+  validate_thresholds
 
-  if [[ -z "$response" ]]; then
-    echo "UNKNOWN: Unable to retrieve thread pool queue information."
-    exit 3 # UNKNOWN
-  fi
+  local response
+  response=$(execute_curl "$OPENSEARCH_URL/_cat/thread_pool/search?h=node_name,queue&format=json") || { echo "$response"; exit 2; }
 
-  local queue_size=$(echo "$response" | awk -v node="$CURRENT_NODE" '$1 == node {print $2}')
+  local queue_size=$(echo "$response" | jq -r --arg node "$CURRENT_NODE" '.[] | select(.node_name == $node) | .queue')
 
   if [[ -z "$queue_size" ]]; then
     echo "UNKNOWN: No data for node $CURRENT_NODE."
     exit 3 # UNKNOWN
   fi
 
-  if [[ -n "$WARN_THRESHOLD" ]] && [[ "$queue_size" -gt "$WARN_THRESHOLD" ]]; then
-    echo "WARNING: High search thread pool queue on $CURRENT_NODE: $queue_size"
+  local perf_data="'$CURRENT_NODE'_queue=$queue_size;$WARN_THRESHOLD;$CRIT_THRESHOLD"
+
+  if [[ -n "$CRIT_THRESHOLD" ]] && [[ "$queue_size" -gt "$CRIT_THRESHOLD" ]]; then
+    echo "CRITICAL: Very high search thread pool queue on $CURRENT_NODE: $queue_size | $perf_data"
+    exit 2 # CRITICAL
+  elif [[ -n "$WARN_THRESHOLD" ]] && [[ "$queue_size" -gt "$WARN_THRESHOLD" ]]; then
+    echo "WARNING: High search thread pool queue on $CURRENT_NODE: $queue_size | $perf_data"
     exit 1 # WARNING
   else
-    echo "OK: Thread pool queue on $CURRENT_NODE is $queue_size | '$CURRENT_NODE'_queue=$queue_size;"
+    echo "OK: Thread pool queue on $CURRENT_NODE is $queue_size | $perf_data"
     exit 0 # OK
   fi
 }
 
 # Function to check for indices with no replicas
 check_no_replica_indices() {
-    local response=$(execute_curl "$OPENSEARCH_URL/_cat/indices?h=index,rep&s=index")
-    local indices_with_no_replicas=$(echo "$response" | awk '$1 !~ /^\./ && $2 == "0" {print $1}')
+    local response
+    response=$(execute_curl "$OPENSEARCH_URL/_cat/indices?h=index,rep&s=index&format=json") || { echo "$response"; exit 2; }
+    local indices_with_no_replicas=$(echo "$response" | jq -r '.[] | select(.rep == "0" and (.index | startswith(".") | not)) | .index')
 
     if [[ -n "$indices_with_no_replicas" ]]; then
         echo "CRITICAL: The following user indices have no replicas: $(echo $indices_with_no_replicas | tr '\n' ' ')"
@@ -288,7 +295,8 @@ check_no_replica_indices() {
 # Function to check if uptime is less than 10 minutes
 check_node_uptime() {
   local node_name=$1
-  local node_stats=$(execute_curl "$OPENSEARCH_URL/_nodes/$node_name/stats")
+  local node_stats
+  node_stats=$(get_nodes_stats "$node_name") || { echo "$node_stats"; exit 2; }
   local uptime_ms=$(echo "$node_stats" | jq -r ".nodes[] | select(.name == \"$node_name\") | .jvm.uptime_in_millis")
 
   if ! [[ "$uptime_ms" =~ ^[0-9]+$ ]]; then
@@ -318,7 +326,8 @@ check_shard_capacity() {
   if [[ -z "$CRIT_THRESHOLD" ]]; then CRIT_THRESHOLD=95; fi
   validate_thresholds
 
-  local stats=$(execute_curl "$OPENSEARCH_URL/_cluster/stats")
+  local stats
+  stats=$(execute_curl "$OPENSEARCH_URL/_cluster/stats") || { echo "$stats"; exit 2; }
   local total_shards=$(echo "$stats" | jq -r '.indices.shards.total // 0')
   local data_nodes=$(echo "$stats" | jq -r '.nodes.count.data // 0')
 
@@ -328,7 +337,7 @@ check_shard_capacity() {
   fi
 
   local settings=$(execute_curl "$OPENSEARCH_URL/_cluster/settings?include_defaults=true")
-  local mspn=$(echo "$settings" | jq -r '.persistent.cluster.max_shards_per_node // .transient.cluster.max_shards_per_node // .defaults.cluster.max_shards_per_node // empty')
+  local mspn=$(echo "$settings" | jq -r '.transient.cluster.max_shards_per_node // .persistent.cluster.max_shards_per_node // .defaults.cluster.max_shards_per_node // empty')
 
   if [[ -z "$mspn" || "$mspn" == "null" ]]; then
     mspn=1000
@@ -360,8 +369,7 @@ check_shard_capacity() {
 # Perform checks based on type
 case "$TYPE" in
   cluster_status)
-    cluster_health=$(get_cluster_health)
-    if [[ $? -ne 0 ]]; then return; fi
+    cluster_health=$(get_cluster_health) || { echo "$cluster_health"; exit 2; }
     cluster_status=$(echo "$cluster_health" | jq -r '.status')
     number_of_nodes=$(echo "$cluster_health" | jq -r '.number_of_nodes')
     perf_data="nodes=$number_of_nodes"
@@ -385,7 +393,7 @@ case "$TYPE" in
     esac
     ;;
   nodes)
-    cluster_health=$(get_cluster_health)
+    cluster_health=$(get_cluster_health) || { echo "$cluster_health"; exit 2; }
     current_nodes=$(echo "$cluster_health" | jq -r '.number_of_nodes')
     perf_data="'current_nodes'=$current_nodes"
     if [[ -z "$EXPECTED_NODE_COUNT" ]]; then
@@ -402,8 +410,7 @@ case "$TYPE" in
     fi
     ;;
   unassigned_shards)
-    cluster_health=$(get_cluster_health)
-    if [[ $? -ne 0 ]]; then exit 2; fi
+    cluster_health=$(get_cluster_health) || { echo "$cluster_health"; exit 2; }
     unassigned_shards=$(echo "$cluster_health" | jq -r '.unassigned_shards')
 
     if [[ -z "$WARN_THRESHOLD" ]]; then WARN_THRESHOLD=5; fi
@@ -433,7 +440,7 @@ case "$TYPE" in
     if [[ -z "$CRIT_THRESHOLD" ]]; then CRIT_THRESHOLD=90; fi
     validate_thresholds
 
-    nodes_stats=$(get_nodes_stats "$CURRENT_NODE")
+    nodes_stats=$(get_nodes_stats "$CURRENT_NODE") || { echo "$nodes_stats"; exit 2; }
     jvm_heap_used_percent=$(echo "$nodes_stats" | jq -r ".nodes[] | select(.name == \"$CURRENT_NODE\") | .jvm.mem.heap_used_percent")
 
     if [[ -z "$jvm_heap_used_percent" || "$jvm_heap_used_percent" == "null" ]]; then
@@ -459,7 +466,7 @@ case "$TYPE" in
   no_replica_indices) check_no_replica_indices ;;
   node_uptime) check_node_uptime "$CURRENT_NODE" ;;
   check_disk_space_for_resharding)
-    cluster_stats=$(execute_curl "$OPENSEARCH_URL/_cluster/stats")
+    cluster_stats=$(execute_curl "$OPENSEARCH_URL/_cluster/stats") || { echo "$cluster_stats"; exit 2; }
     total_disk_space=$(echo "$cluster_stats" | jq '.nodes.fs.total_in_bytes')
     available_disk_space=$(echo "$cluster_stats" | jq '.nodes.fs.available_in_bytes')
     number_of_data_nodes=$(echo "$cluster_stats" | jq '.nodes.count.data')
