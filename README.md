@@ -205,6 +205,34 @@ another for the client configuration to take the new fact into account, then
 the server run to update the nagios configuration. This might take a little
 while depending on how often puppet is run on the nodes.
 
+## Persistent CPU Usage
+
+The default `cpu` check measures the usage for a few seconds, so it is about what
+is happening right now. The `cpu_persistent` check is about **sustained** usage
+instead: it alerts on the average of the last minutes, calculated from the kernel
+CPU counters saved on each run. Short spikes or dips don't distort the result.
+
+It is disabled by default. To enable it, and optionally change the defaults :
+
+```yaml
+nagios::check::cpu_persistent::ensure: 'present'
+# WARNING if the average of the last 10 minutes is at least 90%
+nagios::check::cpu_persistent::warn: 90
+nagios::check::cpu_persistent::warn_duration: 10
+# CRITICAL if the average of the last 15 minutes is at least 95%
+nagios::check::cpu_persistent::crit: 95
+nagios::check::cpu_persistent::crit_duration: 15
+```
+
+* The durations must be longer than the check interval. The period which is really
+  averaged goes back to an earlier run, so it can be up to twice as long.
+* It returns OK while there is not enough history yet, which includes after a
+  reboot or when the check did not run for a long time.
+* Time waiting for I/O is not counted as CPU usage, only reported as perfdata.
+* The history is saved in `/var/tmp/check_cpu_persistent.json`. Use
+  `nagios::check::cpu_persistent::args: '--state-file /some/other/path.json'` to
+  change it.
+
 ## Disk Usage Projection
 
 Predicts when a filesystem will run out of space based on observed growth.
