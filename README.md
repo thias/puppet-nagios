@@ -822,7 +822,7 @@ nagios::check::opensearch::mode_args:
 |**unassigned_shards**|Reports unassigned primary or replica shards in the cluster.|
 |**jvm_usage**|Checks JVM heap memory usage on the current node.|
 |**disk_usage**|Checks disk utilization percentage for the node running the check.|
-|**thread_pool_queues**|Monitors the `search` thread pool queue size for the node.|
+|**thread_pool_queues**|Monitors the `search` thread pool queue size for the node. Only alerts above the `-w` and/or `-c` thresholds, if set.|
 |**no_replica_indices**|Reports user indices configured without replicas (excluding system indices).|
 |**node_uptime**|Warns if the node has been up for less than 10 minutes (useful after restarts).|
 |**check_disk_space_for_resharding**|Estimates whether remaining disk space is sufficient to reshuffle shards after a node loss.|
