@@ -99,7 +99,15 @@ class nagios::check::mongodb (
   # -----------------------------------------------------------
   # WiredTiger became the default in 3.2. MMAPv1 was removed in 4.2.
   # We use 3.2 as the cutoff to switch to "Modern" checks.
-  if $::mongod_version and versioncmp($::mongod_version, '3.2') >= 0 {
+  if $facts['mongod_version'] {
+    $mongodb_detected_version = $facts['mongod_version']
+  } elsif $facts['mongodb_version'] {
+    $mongodb_detected_version = $facts['mongodb_version']
+  } else {
+    $mongodb_detected_version = undef
+  }
+
+  if $mongodb_detected_version and versioncmp($mongodb_detected_version, '3.2') >= 0 {
     $use_modern_checks = true
   } else {
     # Fallback to legacy if version is undef or < 3.2
