@@ -13,6 +13,7 @@ print_usage() {
   -p, --port(s)               Proxy port(s)
   -g, --grace-period          Grace period since the first failing
                               connection before raising a Critical alert
+  --critical-status           Comma-separated list of HTTP status codes to treat as CRITICAL
   -h, --help                  Display this help and exit
   -v, --verbose               Print full output of the request
 '
@@ -22,19 +23,44 @@ print_help() {
   print_usage
 }
 
+is_critical_status() {
+  code=$1
+  for s in $(echo ${critical_status} | tr ',' ' '); do
+    if [ "$s" = "$code" ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 do_request(){
   if [ -n "${1}" ];then
     p_port=":${1}"
   fi
   
-  time_total=`${bin_curl} ${proxy_option} ${IP_address}${p_port} ${proxy_hostname} --proxy-basic ${proxy_auth} ${proxy_authorization} ${url} ${silence} --connect-timeout 15 ${redirection_option} ${redirection_path} -w '%{time_total}'`
+  # Extract HTTP status code separately
+  http_code=`${bin_curl} ${proxy_option} ${IP_address}${p_port} ${proxy_hostname} --proxy-basic ${proxy_auth} ${proxy_authorization} ${url} ${silence} --connect-timeout 15 ${redirection_option} ${redirection_path} -w '%{http_code}' -o /dev/null`
   curl_status=$?
 
+
   if [ ${curl_status} -eq 0 ]; then
-    [ -n "${1}" ] && echo "${1}:${time_total}" || echo ${time_total}
+    if [ -n "${1}" ]; then
+      echo "${1}:${http_code}"
+    else
+      echo "${http_code}"
+    fi
+
+    # Treat custom HTTP status as critical
+    if [ -n "${critical_status}" ] && is_critical_status "$http_code"; then
+      return ${STATE_CRITICAL}
+    fi
     return ${STATE_OK}
   else
-    [ -n "${1}" ] && echo "${1}:err_code_${curl_status}" || echo "err_code_${curl_status}"
+    if [ -n "${1}" ]; then
+      echo "${1}:err_code_${curl_status}"
+    else
+      echo "err_code_${curl_status}"
+    fi
     return ${STATE_CRITICAL}
   fi
 }
@@ -66,6 +92,9 @@ while test -n "${1}"; do
       shift
       ;;
     --grace-period|-g) grace_period="${2}"
+      shift
+      ;;
+    --critical-status) critical_status="${2}"
       shift
       ;;
     --verbose|-v) verbose=true
