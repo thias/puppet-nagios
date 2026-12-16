@@ -1,22 +1,25 @@
 # Definition only meant to be called from check::syncthing, once for each mode
 #
 define nagios::check::syncthing::mode (
-  $ensure,
-  $globalargs,
-  $modes_enabled,
-  $modes_disabled,
+  $ensure                   = $::nagios::check::syncthing::ensure,
+  $globalargs               = $::nagios::check::syncthing::globalargs,
+  $modes_enabled            = $::nagios::check::syncthing::modes_enabled,
+  $modes_disabled           = $::nagios::check::syncthing::modes_disabled,
   # service
-  $check_title,
-  $servicegroups,
-  $check_period,
-  $contact_groups,
-  $first_notification_delay,
-  $max_check_attempts,
-  $notification_period,
-  $use,
+  $check_title              = $::nagios::client::host_name,
+  $servicegroups            = 'syncthing',
+  $check_period             = $::nagios::client::service_check_period,
+  $contact_groups           = $::nagios::client::service_contact_groups,
+  $first_notification_delay = $::nagios::client::service_first_notification_delay,
+  $max_check_attempts       = $::nagios::client::service_max_check_attempts,
+  $notification_period      = $::nagios::client::service_notification_period,
+  $use                      = $::nagios::client::service_use,
 ) {
 
   $mode = $title
+  # Get the args passed to the main class for our mode
+  $args_mode = getvar("nagios::check::syncthing::args_${title}")
+
 
   if $ensure == 'absent' or
   ( $modes_disabled != [] and $mode in $modes_disabled ) or
@@ -28,7 +31,7 @@ define nagios::check::syncthing::mode (
   } else {
     $ensure_mode = $ensure
     # Get the args passed to the main class for our mode
-    $fullargs = strip("${globalargs} --action check_${mode}")
+    $fullargs = strip("${globalargs} --action check_${mode} $args_mode")
 
   }
 
