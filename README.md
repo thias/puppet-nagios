@@ -213,30 +213,42 @@ clear window for intervention.
 
 ### Configuration
 
-The check calculates the growth rate using a dual-window average (defaulting to
-the last 12 hours of data) to smooth out temporary spikes.
+The check is disabled by default. To enable it and change its thresholds:
 
 ```yaml
-nagios::check::disk_usage_projection::warning_hours: 24
-nagios::check::disk_usage_projection::critical_hours: 12
-
+nagios::check::disk_projection::ensure: 'present'
+nagios::check::disk_projection::warning_hours: 24
+nagios::check::disk_projection::critical_hours: 12
 ```
 
 By default, the script excludes virtual filesystems (`tmpfs`, `devtmpfs`, etc.).
-You can customize the exclusion list or the data storage path via hiera:
+The list of excluded types can be replaced via hiera:
 
 ```yaml
-nagios::check::disk_usage_projection::args: '--exclude "nfs|fuse" --data-dir "/opt/nagios/state"'
-
+nagios::check::disk_projection::exclude_fs: 'tmpfs|devtmpfs|overlay|nfs|fuse'
 ```
+
+### How it works
+
+The forecast for the next hours adds up:
+
+* **The usual daily pattern**, learned from the previous days. Nightly backups
+  which get cleaned up do not alert, unless the next one is not going to fit.
+* **Abnormal growth**, when usage has been growing over the last 6 hours faster
+  than it usually does at that time of day, and still is.
 
 ### Notes
 
-* **Warm-up:** Requires roughly 12 hours of historical data before it can
-calculate a trend. Until then, it returns a **WARM** status.
+* **Warm-up:** Requires roughly 6 hours of historical data before it can
+  calculate a trend. Until then, the filesystem is reported as **WARM**.
+* **Learning:** The daily pattern needs about 2 days of data. Until then only
+  the recent growth is used, so a large daily backup might alert. Patterns
+  longer than a day, such as weekly backups, are not learned.
+* **Reserved space:** Full means no space left for regular users, so blocks
+  reserved for root are not counted as free.
 * **State:** Historical data is stored in `/var/tmp/disk_usage_data` and pruned
-automatically after 7 days.
-* **Dependencies:** Requires `bc` and `awk`, which are managed by Puppet.
+  automatically after 7 days.
+* **Dependencies:** Requires `awk`, which is managed by Puppet.
 
 ## MySQL
 

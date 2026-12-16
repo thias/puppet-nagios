@@ -18,7 +18,7 @@ class nagios::check::disk_projection (
   }
 
   if $ensure == 'present' {
-    ensure_packages(['bc','gawk'], { 'ensure' => 'installed' })
+    ensure_packages(['gawk'], { 'ensure' => 'installed' })
   }
 
   # Manage the check script file (remove when absent)

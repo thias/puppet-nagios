@@ -6,11 +6,15 @@
 #   "hours remaining" until full. Stores historical (timestamp, used_kb) points
 #   per mountpoint in a local state directory and prunes data older than 7 days.
 #
-#   trend: uses two rolling windows and compares averages to compute a stable
-#   growth rate (reduces false alerts from short daily spikes).
+#   The forecast adds up two things (see get_projection for the details):
+#   - the usual daily pattern: how usage normally changes over the next hours,
+#     learned from previous days, so nightly backups and cleanups are expected
+#   - abnormal growth: how much faster usage is growing now than it usually does
+#     at this time of day
+#   Until there are about 2 days of history, only the recent growth is used.
 #
 # DEPENDENCIES:
-#   bash, df, awk, bc, getopt, date
+#   bash, df, awk, getopt, date
 # ==============================================================================
 
 set -Eeuo pipefail
@@ -30,8 +34,8 @@ DATA_DIR="/var/tmp/disk_usage_data"
 EXCLUDE_FS="tmpfs|devtmpfs|shm|efivarfs|binfmt_misc|rpc_pipefs|cgroup|tracefs|overlay|nsfs"
 
 # Trend settings
-WINDOW_HOURS=6            # compare avg used across 2 windows of this size
-MIN_POINTS_PER_WINDOW=3   # require at least N samples in each window to evaluate
+WINDOW_HOURS=6            # measure the current growth over this many hours
+RECENT_HOURS=2            # ... and make sure it is still going on in the last ones
 
 RESET_STATE=false
 
@@ -58,7 +62,6 @@ require_cmd() {
 
 require_cmd df
 require_cmd awk
-require_cmd bc
 require_cmd getopt
 require_cmd date
 require_cmd rm
@@ -71,79 +74,147 @@ reset_state() {
   exit $STATE_OK
 }
 
-# Projection based on two rolling windows:
-# - last window:   (now - WINDOW) .. now
-# - prev window:   (now - 2W) .. (now - W)
-# Uses avg(used_kb) in each window to compute delta_used over WINDOW seconds.
+# Project when the filesystem will be full. Reads "timestamp,used_kb" lines.
+#
+# Growth rates are Theil-Sen slopes (median of the slopes between all pairs of
+# points), which a short spike or a single cleanup does not distort. The current
+# rate is the lowest of the last WINDOW and RECENT hours, so that growth which
+# has already stopped is not projected.
+#
+# With enough history, for each of the next 24 hours:
+#   usual change = median, over previous days, of the change in usage between
+#                  this time of day and that many hours later
+#   forecast     = used now + usual change + abnormal rate * hours
+# Medians need at least 2 days, and take the lower value when there is a tie, so
+# something which happened only once is not expected to happen again.
 #
 # Output:
-#   "<rate_mb_s> <hours_left>"
-#   If warming up (insufficient history): "<rate_mb_s> -1"
+#   "<rate_mb_s> <hours_left>", hours_left is 9999 when stable or shrinking
+#   If warming up (insufficient history): "0.00 -1"
 get_projection() {
-  local data="$1"
-  local total_kb="$2"
-  local now="$3"
+  local capacity_kb="$1"
+  local now="$2"
 
-  local w_sec=$((WINDOW_HOURS * 3600))
-  local start_prev=$((now - 2*w_sec))
-  local start_last=$((now - w_sec))
+  awk -F',' -v cap="$capacity_kb" -v now="$now" \
+      -v win="$((WINDOW_HOURS * 3600))" -v recent="$((RECENT_HOURS * 3600))" '
+    function sort(a, n,    gap, i, j, v) {
+      for (gap = int(n/2); gap > 0; gap = int(gap/2))
+        for (i = gap + 1; i <= n; i++) {
+          v = a[i]
+          for (j = i; j > gap && a[j-gap] > v; j -= gap) a[j] = a[j-gap]
+          a[j] = v
+        }
+    }
+    function low_median(a, n) { sort(a, n); return a[int((n+1)/2)] }
 
-  local stats
-  stats=$(
-    printf "%s\n" "$data" | awk -F',' -v sp="$start_prev" -v sl="$start_last" -v now="$now" '
-      $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ {
-        ts=$1; u=$2
-        if (ts >= sp && ts < sl) { sumP += u; cntP++ }
-        else if (ts >= sl && ts <= now) { sumL += u; cntL++ }
-        if (ts > maxTs) { maxTs=ts; lastU=u }
+    # Theil-Sen slope (KB/s) over the "len" seconds which ended "ago" seconds
+    # ago. Sets "valid" to 0 if the samples do not cover that period.
+    function slope(ago, len,    i, j, n, m, x, y, s) {
+      n = 0; m = 0
+      for (i = ago/BIN; i < (ago+len)/BIN; i++)
+        if (i in binN) { n++; x[n] = binT[i]/binN[i]; y[n] = binU[i]/binN[i] }
+      valid = (n >= 3 && x[1] - x[n] >= len * 0.6)
+      if (!valid) return 0
+      for (i = 1; i < n; i++)
+        for (j = i + 1; j <= n; j++) s[++m] = (y[i] - y[j]) / (x[i] - x[j])
+      return low_median(s, m)
+    }
+    function growth(ago,    long, short) {
+      long = slope(ago, win)
+      if (!valid) return 0
+      short = slope(ago, recent)
+      if (valid && short < long) long = short
+      valid = 1
+      return long
+    }
+
+    # Learn the usual pattern: fills usual[1..24] (KB) and usual_rate (KB/s).
+    # Returns 0 if there is not enough history.
+    function learn(    k, g, h, d, n, v, r, best, seen, last, excess) {
+      # Fill the gaps of up to 3 hours in the hourly averages
+      for (k = 0; k <= DAYS*24; k++) if (k in hourN) hour[k] = hourU[k]/hourN[k]
+      for (k = 1; k < DAYS*24; k++) if (!(k in hour) && (k-1) in hour)
+        for (g = 1; g <= 3; g++) if ((k+g) in hour) {
+          hour[k] = hour[k-1] + (hour[k+g] - hour[k-1]) / (g+1)
+          break
+        }
+
+      for (h = 1; h <= 24; h++) {
+        n = 0
+        for (d = 1; d <= DAYS; d++)
+          if ((d*24) in hour && (d*24-h) in hour) v[++n] = hour[d*24-h] - hour[d*24]
+        if (n < 2) return 0
+        usual[h] = low_median(v, n)
       }
-      END {
-        if (cntP>0) avgP = sumP/cntP; else avgP = -1
-        if (cntL>0) avgL = sumL/cntL; else avgL = -1
-        if (maxTs=="") { lastU=-1 }
-        printf "%.6f %d %.6f %d %d\n", avgP, cntP, avgL, cntL, lastU
+
+      # Usual growth at this time of day, give or take 1 hour
+      n = 0
+      for (d = 1; d <= DAYS; d++) {
+        seen = 0
+        for (k = -1; k <= 1; k++) {
+          r = growth(d*86400 + k*3600)
+          if (valid && (!seen || r > best)) { best = r; seen = 1 }
+        }
+        if (seen) v[++n] = best
       }
-    '
-  )
+      if (n < 2) return 0
+      usual_rate = low_median(v, n)
+      if (usual_rate < 0) usual_rate = 0
 
-  local avgP cntP avgL cntL lastU
-  read -r avgP cntP avgL cntL lastU <<< "$stats"
+      # Do not wait for days to notice that a daily growth has stopped
+      # (only count increases, since a cleanup does not mean that it has)
+      if (usual[24] > 0) {
+        last = 0
+        for (k = 0; k < 24; k++)
+          if (k in hour && (k+1) in hour && hour[k] > hour[k+1]) last += hour[k] - hour[k+1]
+        excess = usual[24] - last
+        if (excess > 0) for (h = 1; h <= 24; h++) usual[h] -= excess * h / 24
+      }
+      return 1
+    }
 
-  # Warm-up: need enough points in both windows
-  if [[ "$cntP" -lt "$MIN_POINTS_PER_WINDOW" || "$cntL" -lt "$MIN_POINTS_PER_WINDOW" ]]; then
-    echo "0.00 -1"
-    return 0
-  fi
+    BEGIN { BIN = 600; DAYS = 6 }
 
-  local delta_used_kb
-  delta_used_kb=$(bc -l <<< "$avgL - $avgP")
+    $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $1 <= now {
+      age = now - $1; u = $2 + 0
+      i = int(age/BIN);        binN[i]++;  binT[i] -= age; binU[i] += u
+      i = int(age/3600 + 0.5); hourN[i]++; hourU[i] += u
+      if (!count++ || age <= min_age) { min_age = age; used = u }
+      if (count > 1 && u != first) changed = 1
+      else if (count == 1) first = u
+    }
 
-  # If shrinking or flat -> stable
-  if [[ "$(bc -l <<< "$delta_used_kb <= 0")" -eq 1 ]]; then
-    echo "0.00 9999"
-    return 0
-  fi
+    END {
+      # Already full, unless it never changes (read-only images are always full)
+      if (count && used >= cap && changed) { print "0.00 0"; exit }
 
-  local rate_kb_s
-  rate_kb_s=$(bc -l <<< "$delta_used_kb / $w_sec")
+      rate = growth(0)
+      if (!valid) { print "0.00 -1"; exit }
+      if (rate < 0) rate = 0
 
-  local rate_mb_s
-  rate_mb_s=$(printf "%.2f" "$(bc -l <<< "$rate_kb_s / 1024")")
+      if (learn()) {
+        rate = (rate > usual_rate) ? rate - usual_rate : 0
+      } else {
+        for (h = 1; h <= 24; h++) usual[h] = 0
+      }
+      usual[0] = 0
 
-  [[ "$lastU" =~ ^-?[0-9]+$ ]] || critical "corrupt state data detected"
-  if [[ "$lastU" -lt 0 ]]; then
-    echo "$rate_mb_s -1"
-    return 0
-  fi
+      hours = 9999
+      prev = used
+      for (h = 1; h < 9999; h++) {
+        f = used + int(h/24) * usual[24] + usual[h%24] + rate * 3600 * h
+        if (f >= cap && f > prev) {
+          hours = h - 1 + (cap > prev ? (cap - prev) / (f - prev) : 0)
+          break
+        }
+        prev = f
+      }
 
-  local time_left_h
-  time_left_h=$(printf "%.0f" "$(bc -l <<< "($total_kb - $lastU) / $rate_kb_s / 3600")")
-
-  if [[ "$time_left_h" -lt 0 ]]; then
-    time_left_h=0
-  fi
-
-  echo "$rate_mb_s $time_left_h"
+      rate += usual[24] / 86400
+      if (rate < 0) rate = 0
+      printf "%.2f %d\n", rate / 1024, int(hours + 0.5)
+    }
+  '
 }
 
 # --- Arg parsing ---
@@ -185,16 +256,18 @@ main() {
 
   local crit_msg="" warn_msg="" ok_msg="" warm_msg=""
   local perfdata=""
+  local quote="'"   # doubled inside perfdata labels
 
   local df_args="-k -P"
   for fs in ${EXCLUDE_FS//|/ }; do
     df_args="$df_args -x $fs"
   done
 
-  while IFS=$'\t' read -r mnt used_kb total_kb; do
+  while IFS=$'\t' read -r mnt used_kb avail_kb; do
     [[ -n "$mnt" ]] || continue
     [[ "$used_kb" =~ ^[0-9]+$ ]] || critical "bad used KB from df for $mnt"
-    [[ "$total_kb" =~ ^[0-9]+$ ]] || critical "bad total KB from df for $mnt"
+    [[ "$avail_kb" =~ ^-?[0-9]+$ ]] || critical "bad available KB from df for $mnt"
+    [[ "$avail_kb" -ge 0 ]] || avail_kb=0
 
     local state_file="$DATA_DIR/disk_${mnt//\//_}.txt"
     [[ "$mnt" == "/" ]] && state_file="$DATA_DIR/disk_root.txt"
@@ -211,9 +284,14 @@ main() {
     mv -f "$tmp" "$state_file" || critical "cannot move state file into place: $state_file"
 
     local rate time_h
-    read -r rate time_h < <(get_projection "$history" "$total_kb" "$current_time")
+    # Not the total size, as it includes blocks reserved for root (ext4)
+    read -r rate time_h < <(
+      get_projection "$((used_kb + avail_kb))" "$current_time" <<< "$history"
+    ) || critical "projection failed for $mnt"
+    [[ "$time_h" =~ ^-?[0-9]+$ ]] || critical "projection failed for $mnt"
 
-    perfdata+="'$mnt'=${rate}MB/s; "
+    # Growth in MB/s, without unit since Nagios does not have one for rates
+    perfdata+="'${mnt//$quote/$quote$quote}'=${rate};;;0 "
 
     if [[ "$time_h" -eq -1 ]]; then
       warm_msg+="$mnt; "
@@ -230,7 +308,12 @@ main() {
       ok_msg+="$mnt ${time_h}h; "
     fi
   done < <(
-    df $df_args | awk 'NR>1 {print $NF "\t" $3 "\t" $2}'
+    # Anchor on the numeric columns, as mountpoints can contain spaces
+    df $df_args | awk '
+      NR>1 && match($0, / [0-9]+ +[0-9]+ +-?[0-9]+ +([0-9]+%|-) +\//) {
+        split(substr($0, RSTART, RLENGTH), col, " ")
+        print substr($0, RSTART+RLENGTH-1) "\t" col[2] "\t" col[3]
+      }'
   )
 
   # Trim trailing "; "
@@ -238,14 +321,14 @@ main() {
   warn_msg="${warn_msg%; }"
   ok_msg="${ok_msg%; }"
   warm_msg="${warm_msg%; }"
-  perfdata="${perfdata%; }"
+  perfdata="${perfdata% }"
 
   # Build summary by severity
   local summary=""
   [[ -n "$crit_msg" ]] && summary+="CRIT[$crit_msg] "
   [[ -n "$warn_msg" ]] && summary+="WARN[$warn_msg] "
   [[ -n "$ok_msg"   ]] && summary+="OK[$ok_msg] "
-  [[ -n "$warm_msg" ]] && summary+="WARM[$warm_msg (need ~ $((2*WINDOW_HOURS))h history)] "
+  [[ -n "$warm_msg" ]] && summary+="WARM[$warm_msg (need ~ ${WINDOW_HOURS}h history)] "
   summary="${summary% }"
 
   case $final_status in
