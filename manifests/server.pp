@@ -1010,6 +1010,9 @@ class nagios::server (
   nagios_command { 'check_nrpe_mailq':
     command_line => "${nrpe} -c check_mailq",
   }
+  nagios_command { 'check_nrpe_postfix_queue':
+    command_line => "${nrpe} -c check_postfix_queue",
+  }
   nagios_command { 'check_nrpe_cpu_temp':
     command_line => "${nrpe} -c check_cpu_temp",
   }
