@@ -13,15 +13,13 @@ class nagios::check::postfix_queue (
   Optional[String]         $use                      = $::nagios::client::service_use,
 ) inherits ::nagios::client {
 
-  if $ensure != 'absent' {
-    # Deploy the plugin script
-    file { '/usr/lib64/nagios/plugins/check_postfix_queue_v2.sh':
-      ensure => file,
-      owner  => 'root',
-      group  => 'root',
-      mode   => '0755',
-      source => "puppet:///modules/${module_name}/scripts/check_postfix_queue_v2.sh",
-    }
+  # Deploy the plugin script
+  file { '/usr/lib64/nagios/plugins/check_postfix_queue_v2.sh':
+    ensure => $ensure,
+    owner  => 'root',
+    group  => 'root',
+    mode   => '0755',
+    source => "puppet:///modules/${module_name}/scripts/check_postfix_queue_v2.sh",
   }
 
   # Compose argument string
@@ -52,4 +50,3 @@ class nagios::check::postfix_queue (
     use                      => $use,
   }
 }
-

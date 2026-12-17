@@ -337,6 +337,20 @@ warning and critical values as needed :
 nagios::check::mysql_health::args_connection_time: '--warning 5 --critical 10'
 ```
 
+## Postfix queue
+
+The `postfix_queue` check alerts when too many mails are waiting in the Postfix
+queue. It is not enabled automatically, so include it where needed :
+
+```puppet
+class { 'nagios::check::postfix_queue':
+  warning_threshold  => 20,
+  critical_threshold => 50,
+  # Only count mails which could not be delivered and are waiting for a retry
+  deferred_only      => true,
+}
+```
+
 ## PostgreSQL
 
 The `postgres` checks are very similar to the `mysql_health` ones. The single

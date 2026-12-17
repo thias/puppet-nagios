@@ -9,14 +9,50 @@ STATE_WARNING=1
 STATE_CRITICAL=2
 STATE_UNKNOWN=3
 
+PATH="$PATH:/usr/sbin:/sbin"
+
 usage() {
     echo "Usage: $0 -w <warning_threshold> -c <critical_threshold> [--deferred] [--topdomains <N>]"
     exit $STATE_UNKNOWN
 }
 
-# Regex to match queue IDs (older and new)
-#queue_id_regex='^[A-F0-9][A-F0-9][A-F0-9][A-F0-9][A-F0-9][A-F0-9][A-F0-9][A-F0-9][A-F0-9][A-F0-9]'
-queue_id_regex='^[A-Za-z0-9]{10,25}'
+unknown() {
+    echo "UNKNOWN: $*"
+    exit $STATE_UNKNOWN
+}
+
+# Both parsers output one line per message: the queue name, then its recipients
+
+# One JSON object per line, see postqueue(1)
+parse_json() {
+    awk '
+        match($0, /^\{"queue_name": "[^"]*"/) {
+            line = substr($0, 17, RLENGTH - 17)
+            rest = $0
+            while (match(rest, /"address": "[^"]*"/)) {
+                line = line " " substr(rest, RSTART + 12, RLENGTH - 13)
+                rest = substr(rest, RSTART + RLENGTH)
+            }
+            print line
+        }'
+}
+
+# The queue ID is followed by "*" for active and "!" for hold. Deferred messages
+# have no mark, but have the delay reason between parentheses.
+parse_text() {
+    awk '
+        function flush() { if (queue != "") print queue rcpt; queue = ""; rcpt = "" }
+        /^[0-9A-Za-z]+[*!#]*[ \t]+[0-9]+ / {
+            flush()
+            queue = "incoming"
+            if ($1 ~ /\*/) queue = "active"
+            if ($1 ~ /!/)  queue = "hold"
+            next
+        }
+        /^[ \t]*\(/ { if (queue == "incoming") queue = "deferred"; next }
+        /^[ \t]+[^ \t]/ { if (queue != "") rcpt = rcpt " " $1 }
+        END { flush() }'
+}
 
 # Default values
 filter_deferred=false
@@ -25,34 +61,39 @@ show_top_domains=0
 # Parse options
 while [[ $# -gt 0 ]]; do
     case $1 in
-        -w) warning="$2"; shift 2 ;;
-        -c) critical="$2"; shift 2 ;;
+        -w) warning="$2"; shift 2 || usage ;;
+        -c) critical="$2"; shift 2 || usage ;;
         --deferred) filter_deferred=true; shift ;;
-        --topdomains) show_top_domains="$2"; shift 2 ;;
+        --topdomains) show_top_domains="$2"; shift 2 || usage ;;
         *) usage ;;
     esac
 done
 
 # Validate input
-if [[ -z "$warning" || -z "$critical" ]]; then
-    usage
-fi
+for value in "$warning" "$critical" "$show_top_domains"; do
+    [[ "$value" =~ ^[0-9]+$ ]] || usage
+done
 
-# Collect queue (Postfix mailq)
-queue_output=$(mailq 2>/dev/null)
-
-if [[ "$filter_deferred" == true ]]; then
-    # Count only deferred messages
-    qsize=$(echo "$queue_output" | grep -B 1 "deferred" | grep -cE "$queue_id_regex")
+# The JSON output requires Postfix 3.1+, so fall back to the text one (RHEL 7)
+if output=$(postqueue -j 2>/dev/null); then
+    messages=$(parse_json <<< "$output")
+elif output=$(mailq 2>&1); then
+    messages=$(parse_text <<< "$output")
 else
-    # Count all messages
-    qsize=$(echo "$queue_output" | grep -cE "$queue_id_regex")
+    unknown "Could not read the mail queue: ${output%%$'\n'*}"
 fi
 
-if ! [[ "$qsize" =~ ^[0-9]+$ ]]; then
-    echo "UNKNOWN: Could not determine mail queue size"
-    exit $STATE_UNKNOWN
+# Never report an empty queue because of an unexpected output
+if [[ -z "$messages" && -n "$output" && "$output" != *"queue is empty"* ]]; then
+    unknown "Could not parse the mail queue: ${output%%$'\n'*}"
 fi
+
+what="mail(s)"
+if [[ "$filter_deferred" == true ]]; then
+    what="deferred mail(s)"
+    messages=$(awk '$1 == "deferred"' <<< "$messages")
+fi
+qsize=$(awk 'NF { n++ } END { print n + 0 }' <<< "$messages")
 
 # Determine Nagios status
 if (( qsize >= critical )); then
@@ -66,22 +107,14 @@ else
     code=$STATE_OK
 fi
 
+echo "$status: $qsize $what in queue | mail_queue=$qsize;$warning;$critical;0"
+
 # Display top recipient domains if requested
 if (( show_top_domains > 0 )); then
-    echo "$status: $qsize mail(s) in queue | mail_queue=$qsize"
     echo
     echo "Top recipient domains:"
-    echo "$queue_output" | \
-        grep -Eo '[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]+' | \
-        awk -F@ '{print $2}' | \
+    awk '{ for (i = 2; i <= NF; i++) { sub(/.*@/, "", $i); print $i } }' <<< "$messages" | \
         sort | uniq -c | sort -rn | head -n "$show_top_domains"
-else
-    if [[ "$filter_deferred" == true ]]; then
-        echo "$status: $qsize deferred mail(s) in queue | mail_queue=$qsize"
-    else
-        echo "$status: $qsize mail(s) in queue | mail_queue=$qsize"
-    fi
 fi
 
 exit $code
-
