@@ -1076,9 +1076,6 @@ class nagios::server (
   nagios_command { 'check_nrpe_nvidia_gpu':
     command_line => "${nrpe} -c check_nvidia_gpu",
   }
-  nagios_command { 'check_nrpe_postfix_queue':
-    command_line => "${nrpe} -c check_postfix_queue",
-  }
   nagios_command { 'check_nrpe_ssd':
     command_line => "${nrpe} -c check_ssd",
   }
