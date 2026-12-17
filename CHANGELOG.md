@@ -1,3 +1,12 @@
+#### 2026-12-17 - 2.0.2
+* Improve disk_usage_projection check and remove bc dependency (#238, @jpfir).
+* Improve check_http_alt (#239, @osgpcq).
+* Fix mongodb facts based checks (#240, @jpfir).
+* Fix opensearch error handling and fact (#241, @jpfir).
+* Add cpu_persistent check (#242, @jpfir).
+* Add syncthing check (#243, @osgpcq).
+* Add postfix_queue check (#244, @osgpcq).
+
 #### 2026-12-15 - 2.0.1
 * Fix nrpe with sudo and SELinux enforcing on RHEL 7.6.
 * Add support for passing user, pass and bucket to couchbase check.
