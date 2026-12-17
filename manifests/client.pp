@@ -190,6 +190,7 @@ class nagios::client (
         }
       }
     }
+    if getvar('::nagios_postfix') { class { '::nagios::check::postfix_queue': } }
     if getvar('::nagios_postgres') {  class { '::nagios::check::postgres': } }
     if getvar('::nagios_mdraid') {    class { '::nagios::check::mdraid': } }
     if getvar('::nagios_zookeeper') { class { '::nagios::check::zookeeper': } }
