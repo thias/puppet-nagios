@@ -8,6 +8,7 @@ class nagios::check::mysql_health (
   $modes_disabled           = [],
   $pkg                      = true,
   $ensure                   = undef,
+  $custom_queries           = {},
   # Modes
   $args_connection_time          = '',
   $args_uptime                   = '',
@@ -79,5 +80,8 @@ class nagios::check::mysql_health (
   ]:
   }
 
-}
+  # Custom queries
+  $allkeys = keys($custom_queries)
+  nagios::check::mysql_health::custom_query { $allkeys: }
 
+}
