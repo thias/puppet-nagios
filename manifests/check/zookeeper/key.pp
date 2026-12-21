@@ -14,22 +14,14 @@ define nagios::check::zookeeper::key () {
   $keys_enabled  = $::nagios::check::zookeeper::keys_enabled
   $keys_disabled = $::nagios::check::zookeeper::keys_disabled
   $ensure        = $::nagios::check::zookeeper::ensure
-  $leader        = $::nagios::check::zookeeper::leader
   $plugin        = $::nagios::check::zookeeper::plugin
 
   # Get the args passed to the main class for our key
   $args_key = getvar("nagios::check::zookeeper::args_${key}")
 
-  # Disable follower only keys if needed
-  if $leader == false {
-    $keys_disabled_final = concat($keys_disabled, 'zk_pending_syncs', 'zk_synced_followers')
-  } else {
-    $keys_disabled_final = $keys_disabled
-  }
-
-  if ( ( $keys_enabled == [] and $keys_disabled_final == [] ) or
+  if ( ( $keys_enabled == [] and $keys_disabled == [] ) or
     ( $keys_enabled != [] and $key in $keys_enabled ) or
-    ( $keys_disabled_final != [] and ! ( $key in $keys_disabled_final ) ) )
+    ( $keys_disabled != [] and ! ( $key in $keys_disabled ) ) )
   {
     nagios::client::nrpe_file { "check_${key}":
       ensure => $ensure,

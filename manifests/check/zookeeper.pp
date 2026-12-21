@@ -5,7 +5,6 @@ class nagios::check::zookeeper (
   $notification_period                = undef,
   $keys_enabled                       = [],
   $keys_disabled                      = [],
-  $pkg                                = true,
   $ensure                             = undef,
   $leader                             = false,
   $plugin                             = 'check_zookeeper',
@@ -28,16 +27,6 @@ class nagios::check::zookeeper (
   }
   if $notification_period {
     Nagios_service { notification_period => $::nagios_check_zookeeper_notification_period }
-  }
-
-  # Optional package containing the script
-  if $pkg {
-    $pkgname = 'nagios-plugins-zookeeper'
-    $pkgensure = $ensure ? {
-      'absent' => 'absent',
-      default  => 'installed',
-    }
-    package { $pkgname: ensure => $pkgensure }
   }
 
   # Modes-specific definition
