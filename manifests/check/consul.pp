@@ -3,7 +3,7 @@ class nagios::check::consul (
   $args                     = '',
   $node                     = $facts['networking']['fqdn'],
   $datacenter               = '',
-  $token                    = undef,
+  Optional[Variant[String, Sensitive[String]]] $token = undef,
   $package                  = undef,
   $check_title              = $::nagios::client::host_name,
   $check_period             = $::nagios::client::service_check_period,
@@ -26,11 +26,22 @@ class nagios::check::consul (
 
   # Set options from parameters unless already set inside args
   if $args !~ /--token/ and $token != undef {
-    $arg_t = "--token ${token} "
+    $token_sensitive = $token =~ Sensitive
+    $token_plain = $token_sensitive ? {
+      true    => $token.unwrap,
+      default => $token,
+    }
+    $arg_t = "--token ${token_plain} "
   } else {
+    $token_sensitive = false
     $arg_t = ''
   }
-  $globalargs = strip("node ${node} '${datacenter}' ${arg_t}${args}")
+  $globalargs_plain = strip("node ${node} '${datacenter}' ${arg_t}${args}")
+  # Keep the args (and so the nrpe snippet) Sensitive when the token is
+  $globalargs = $token_sensitive ? {
+    true    => Sensitive($globalargs_plain),
+    default => $globalargs_plain,
+  }
 
   nagios::client::nrpe_plugin { 'check_consul':
     erb     => true,
