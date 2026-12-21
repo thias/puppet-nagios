@@ -1129,6 +1129,9 @@ class nagios::server (
   nagios_command { 'check_nrpe_http_chproxy':
     command_line => "${nrpe} -c check_http_chproxy",
   }
+  nagios_command { 'check_nrpe_http_trafficserver':
+    command_line => "${nrpe} -c check_http_trafficserver",
+  }
   nagios_command { 'check_nrpe_syncthing_alive':
     command_line => "${nrpe} -c check_syncthing_alive",
   }

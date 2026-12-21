@@ -1028,6 +1028,23 @@ If you need more options just change the args as documented in the plugin page:
 ```
 https://github.com/tatref/nagios-scripts/
 
+## Apache Traffic Server
+
+Enabled automatically when `/usr/bin/traffic_server` is found. It uses
+`check_http` against the `stats_over_http` plugin endpoint, so that plugin
+needs to be enabled in `plugin.config` (e.g. `stats_over_http.so _stats`).
+
+```yaml
+# Defaults shown
+nagios::check::trafficserver::host: 'localhost'
+nagios::check::trafficserver::port: 8080
+nagios::check::trafficserver::uri: '/_stats'
+# Extra check_http options (any -H, -p or -u here take precedence)
+nagios::check::trafficserver::args: '-s proxy.process -w 2 -c 5'
+# Disable the check
+nagios::check::trafficserver::ensure: 'absent'
+```
+
 ## Consul
 
 Consul check which connects to Consul health API in order to gather node's
