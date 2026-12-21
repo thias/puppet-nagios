@@ -576,7 +576,8 @@ by setting `$plugin_slack` parameter to `true`.
 
 Additional parameters:
 * `$plugin_slack_domain` (mandatory): your team's Slack domain
-* `$plugin_slack_token` (mandatory): the token from your Nagios services page
+* `$plugin_slack_token` (mandatory): the token from your Nagios services page,
+   may be Sensitive
 
 Sample Slack contact and commands configuration:
 

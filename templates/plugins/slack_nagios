@@ -64,7 +64,7 @@ use LWP::UserAgent;
 #
 
 my $opt_domain = "<%= @plugin_slack_domain %>"; # Your team's domain
-my $opt_token = "<%= @plugin_slack_token %>"; # The token from your Nagios services page
+my $opt_token = "<%= @_plugin_slack_token %>"; # The token from your Nagios services page
 
 
 #

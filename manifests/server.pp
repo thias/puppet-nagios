@@ -95,7 +95,7 @@ class nagios::server (
   $plugin_xcache         = false,
   $plugin_slack          = false,
   $plugin_slack_domain   = undef,
-  $plugin_slack_token    = undef,
+  Optional[Variant[String, Sensitive[String]]] $plugin_slack_token = undef,
   $plugin_redis          = false,
   $plugin_redis_sentinel = false,
   $selinux               = true,
@@ -192,11 +192,22 @@ class nagios::server (
         'perl(IO::Socket::SSL)',
       ]
     )
+    # The template gets the unwrapped token, and the rendered script is
+    # kept Sensitive when the token is, so it's redacted from diffs/reports
+    if $plugin_slack_token =~ Sensitive {
+      $_plugin_slack_token = $plugin_slack_token.unwrap
+      $slack_nagios_content = Sensitive(template('nagios/plugins/slack_nagios'))
+    } else {
+      $_plugin_slack_token = $plugin_slack_token
+      $slack_nagios_content = template('nagios/plugins/slack_nagios')
+    }
+    # Not world-readable since it contains the token, only nagios runs it
     file { "${plugin_dir}/slack_nagios":
       owner   => 'root',
-      group   => 'root',
-      mode    => '0755',
-      content => template('nagios/plugins/slack_nagios'),
+      group   => 'nagios',
+      mode    => '0750',
+      content => $slack_nagios_content,
+      require => Package['nagios'],
     }
   } else {
     file { "${plugin_dir}/slack_nagios":
