@@ -2,9 +2,6 @@
 cbstats = scope['::nagios::check::couchbase::couchbase_cbstats']
 host    = scope['::nagios::check::couchbase::couchbase_host']
 port    = scope['::nagios::check::couchbase::couchbase_port']
-user    = scope['::nagios::check::couchbase::couchbase_user']
-pass    = scope['::nagios::check::couchbase::couchbase_pass']
-bucket  = scope['::nagios::check::couchbase::couchbase_bucket']
 -%>
 #!<%= scope['::nagios::params::python_2_vs_3_interpreter'] %>
 #
@@ -55,6 +52,9 @@ class CouchbaseStats():
     prev_stats = {}
     d_stats = {}
     list = False
+    user = None
+    password = None
+    bucket = None
     # get the previous value from the data we kept
     def before_work(self):
         try:
@@ -84,12 +84,19 @@ class CouchbaseStats():
             pass
                 
     def usage(self):
-        print("usage:\n\tcouchbase_stats.py [-l|--list|-h|--help]\n\tcouchbase_stats.py metric|all\n\t\tWhere metric is one of the metrics shown with a -l|--list")
+        print("usage:\n\tcheck_couchbase [-u user] [-p password] [-b bucket] [-l|--list|-h|--help]\n\tcheck_couchbase [-u user] [-p password] [-b bucket] metric|all\n\t\tWhere metric is one of the metrics shown with a -l|--list")
     
     def get_status(self):
         #str_stats = subprocess.Popen("/opt/couchbase/bin/ep_engine/management/stats 127.0.0.1:11210 all",
-        str_stats = subprocess.Popen("<%= cbstats %><% if user %> -u <%= user %><% end %><% if pass %> -p <%= pass %><% end %> <%= host %>:<%= port %> all<% if bucket %> -b <%= bucket %><% end %>",
-                                     shell = True, stdout=subprocess.PIPE).communicate()[0].decode('utf-8')
+        cmd = ["<%= cbstats %>"]
+        if self.user:
+            cmd += ["-u", self.user]
+        if self.password:
+            cmd += ["-p", self.password]
+        cmd += ["<%= host %>:<%= port %>", "all"]
+        if self.bucket:
+            cmd += ["-b", self.bucket]
+        str_stats = subprocess.Popen(cmd, stdout=subprocess.PIPE).communicate()[0].decode('utf-8')
         stats = str_stats.split('\n')
         for i in range(len(stats) - 1):
             j = stats[i].index(':')
@@ -102,12 +109,12 @@ class CouchbaseStats():
                 
     def main(self):
         try:
-            opts, args = getopt.getopt(sys.argv[1:], "lh", ["list", "help"])
+            opts, args = getopt.getopt(sys.argv[1:], "lhu:p:b:", ["list", "help", "user=", "password=", "bucket="])
         except getopt.GetoptError as err:
             # print help information and exit:
             print(str(err)) # will print something like "option -a not recognized"
-            usage()
-            sys.exit(2)
+            self.usage()
+            sys.exit(3)
             
         self.prev_stats = {}
         self.d_stats = {}
@@ -118,11 +125,17 @@ class CouchbaseStats():
             if (o in ("-h")) or o in ("--help"):
                 self.usage()
                 sys.exit(0)
+            if o in ("-u", "--user"):
+                self.user = a
+            if o in ("-p", "--password"):
+                self.password = a
+            if o in ("-b", "--bucket"):
+                self.bucket = a
     
         self.get_status()
         
         if self.list is True:
-            for k in self.self.d_stats.iterkeys():
+            for k in self.d_stats.keys():
                 print(k)
             sys.exit(0)
         #
@@ -137,7 +150,7 @@ class CouchbaseStats():
             args.append("all")
     
         if "all" in args:
-            keys = self.d_stats.iterkeys()
+            keys = list(self.d_stats.keys())
         else:
             keys = args
         
