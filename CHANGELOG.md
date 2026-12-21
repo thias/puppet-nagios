@@ -6,6 +6,7 @@
 * Enable passing custom_queries directly as check::mysql_health parameter.
 * Sensitive can now be used for server plugin_slack_token.
 * Add Apache Traffic Server check (nagios_trafficserver fact + check_http).
+* Sensitive can now be used for check_clickhouse args.
 
 #### 2026-12-17 - 2.0.2
 * Improve disk_usage_projection check and remove bc dependency (#238, @jpfir).

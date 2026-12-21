@@ -3,7 +3,8 @@
 #
 class nagios::check::clickhouse (
   Optional[String] $ensure                              = undef,
-  Optional[String] $args                                = undef,
+  # May be Sensitive, since it usually contains the -p password
+  Optional[Variant[String, Sensitive[String]]] $args    = undef,
   Optional[String] $check_period                        = undef,
   Optional[String] $first_notification_delay            = undef,
   Optional[String] $notification_period                 = undef,

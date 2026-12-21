@@ -22,10 +22,15 @@ define nagios::check::clickhouse::mode () {
     ( $modes_enabled != [] and $mode in $modes_enabled ) or
     ( $modes_disabled != [] and ! ( $mode in $modes_disabled ) ) )
   {
+    # Keep the full args (and so the nrpe snippet) Sensitive when $args is
+    $_args = $args ? {
+      Sensitive => Sensitive(strip("${args.unwrap} -m ${title} ${args_mode}")),
+      default   => strip("${args} -m ${title} ${args_mode}"),
+    }
     nagios::client::nrpe_file { "check_clickhouse_${mode}":
       ensure => $ensure,
       plugin => $plugin,
-      args   => strip("${args} -m ${title} ${args_mode}"),
+      args   => $_args,
     }
     nagios::service { "check_clickhouse_${mode}_${check_title}":
       ensure              => $ensure,
