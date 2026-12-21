@@ -2,6 +2,7 @@
 * Sensitive can now be used for check_couchbase password.
 * Sensitive can now be used for check_couchbase_bucket password.
 * CouchBase credentials are no longer hardcoded inside the plugin script.
+* Sensitive can now be used for check_mysql_health args.
 
 #### 2026-12-17 - 2.0.2
 * Improve disk_usage_projection check and remove bc dependency (#238, @jpfir).

@@ -41,10 +41,16 @@ define nagios::check::mysql_health::custom_query {
 
   $check_args = strip("--name '${query}' --name2 '${title}' ${warning_arg} ${critical_arg}")
 
+  # Keep the full args (and so the nrpe snippet) Sensitive when $args is
+  $_args = $args ? {
+    Sensitive => Sensitive("${args.unwrap} --mode sql ${check_args}"),
+    default   => "${args} --mode sql ${check_args}",
+  }
+
   nagios::client::nrpe_file { "check_mysql_health_sql_${title}":
     ensure => $check_ensure,
     plugin => 'check_mysql_health',
-    args   => "${args} --mode sql ${check_args}",
+    args   => $_args,
   }
   nagios::service { "check_mysql_health_sql_${title}_${client}":
     ensure              => $check_ensure,

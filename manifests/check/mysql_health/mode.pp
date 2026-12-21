@@ -22,10 +22,15 @@ define nagios::check::mysql_health::mode () {
     ( $modes_enabled != [] and $mode_u in $modes_enabled ) or
     ( $modes_disabled != [] and ! ( $mode_u in $modes_disabled ) ) )
   {
+    # Keep the full args (and so the nrpe snippet) Sensitive when $args is
+    $_args = $args ? {
+      Sensitive => Sensitive("${args.unwrap} --mode ${title} ${args_mode}"),
+      default   => "${args} --mode ${title} ${args_mode}",
+    }
     nagios::client::nrpe_file { "check_mysql_health_${mode_u}":
       ensure => $ensure,
       plugin => 'check_mysql_health',
-      args   => "${args} --mode ${title} ${args_mode}",
+      args   => $_args,
     }
     nagios::service { "check_mysql_health_${mode_u}_${check_title}":
       ensure              => $ensure,

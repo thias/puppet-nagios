@@ -1,5 +1,6 @@
 class nagios::check::mysql_health (
-  $args                     = undef,
+  # May be Sensitive, since it usually contains the --password
+  Optional[Variant[String, Sensitive[String]]] $args = undef,
   $check_period             = undef,
   $first_notification_delay = undef,
   $notification_period      = undef,
