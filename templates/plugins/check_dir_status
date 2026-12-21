@@ -47,7 +47,7 @@ The following arguments are accepted:
 
 Examples:
 
-Generate a warning if any file in in the directories, or the directories
+Generate a warning if any file in the directories, or the directories
 themselves, are older than 7 days, a critical if older than 14 days, or a
 critical if any file doesn't start with 'OK' on the last line :
 
