@@ -1,5 +1,6 @@
 * Sensitive can now be used for check_consul token.
-* Sensitive can now be used for check_couchbase password
+* Sensitive can now be used for check_couchbase password.
+* Sensitive can now be used for check_couchbase_bucket password.
 * CouchBase credentials are no longer hardcoded inside the plugin script.
 
 #### 2026-12-17 - 2.0.2

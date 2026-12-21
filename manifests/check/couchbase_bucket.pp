@@ -2,7 +2,7 @@ class nagios::check::couchbase_bucket (
   $ensure                   = undef,
   $args                     = '',
   $couchbase_username       = undef,
-  $couchbase_password       = undef,
+  Optional[Variant[String, Sensitive[String]]] $couchbase_password = undef,
   $package                  = [ 'jq' ],
   $check_title              = $::nagios::client::host_name,
   $servicegroups            = undef,
@@ -15,17 +15,31 @@ class nagios::check::couchbase_bucket (
 ) inherits ::nagios::client {
 
   # Set options from parameters unless already set inside args
-  if $args !~ /-u/ and $couchbase_username != undef {
-    $arg_u = "-u ${couchbase_username} "
+  # Values are single-quoted since nrpe runs the command through a shell.
+  if $args !~ /(^|\s)-u/ and $couchbase_username != undef {
+    $_username = regsubst($couchbase_username, "'", "'\\\\''", 'G')
+    $arg_u = "-u '${_username}' "
   } else {
     $arg_u = ''
   }
-  if $args !~ /-p/ and $couchbase_password != undef {
-    $arg_p = "-p ${couchbase_password} "
+  if $args !~ /(^|\s)-p/ and $couchbase_password != undef {
+    $password_sensitive = $couchbase_password =~ Sensitive
+    $password_plain = $password_sensitive ? {
+      true    => $couchbase_password.unwrap,
+      default => $couchbase_password,
+    }
+    $_password = regsubst($password_plain, "'", "'\\\\''", 'G')
+    $arg_p = "-p '${_password}' "
   } else {
+    $password_sensitive = false
     $arg_p = ''
   }
-  $globalargs = strip("${arg_u}${arg_p}${args}")
+  $globalargs_plain = strip("${arg_u}${arg_p}${args}")
+  # Keep the args (and so the nrpe snippet) Sensitive when the password is
+  $globalargs = $password_sensitive ? {
+    true    => Sensitive($globalargs_plain),
+    default => $globalargs_plain,
+  }
 
   nagios::client::nrpe_plugin { 'check_couchbase_bucket':
     ensure  => $ensure,
