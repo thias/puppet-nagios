@@ -6,7 +6,7 @@ class nagios::check::opensearch (
   Optional[String]                   $node                     = undef,
   Optional[Integer]                  $expected_nodes           = undef,
   Optional[String]                   $user                     = 'admin',
-  Optional[String]                   $pass                     = 'admin',
+  Optional[Variant[String, Sensitive[String]]] $pass           = 'admin',
   Array[String]                      $modes_enabled            = [],
   Array[String]                      $modes_disabled           = [],
   Optional[Hash[String, String]]     $mode_args                = {},
@@ -41,8 +41,14 @@ class nagios::check::opensearch (
   } else {
     $arg_u = ''
   }
-  if $args !~ /-p/ and $pass != undef {
-    $arg_pass = "-p ${pass} "
+  # The password may come from Hiera as Sensitive; the check command line
+  # needs the plain value.
+  $pass_plain = $pass ? {
+    Sensitive => $pass.unwrap,
+    default   => $pass,
+  }
+  if $args !~ /-p/ and $pass_plain != undef {
+    $arg_pass = "-p ${pass_plain} "
   } else {
     $arg_pass = ''
   }
