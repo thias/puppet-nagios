@@ -1397,7 +1397,12 @@ class nagios::server (
   nagios_servicegroup { 'aerospike':
     alias => 'Aerospike service checks',
   }
-
+  nagios_servicegroup { 'patroni':
+    alias => 'Patroni service checks',
+  }
+  nagios_servicegroup { 'clickhouse_keeper':
+    alias => 'ClickHouse Keeper service checks',
+  }
 
   # With selinux, adjustements are needed for nagiosgraph
   if $selinux and $facts.get('os.selinux.enabled') {
