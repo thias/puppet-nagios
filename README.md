@@ -795,6 +795,8 @@ nagios::check::opensearch::user: 'nagios'
 nagios::check::opensearch::pass: 'mysupersecretpassword'
 ```
 
+`pass` also accepts a `Sensitive` value (for example from `lookup_options` with `convert_to: Sensitive` or an eyaml-backed key); it is unwrapped for the check command line.
+
 ### Example user creation (OpenSearch Security plugin)
 
 Example user definition (`/usr/share/opensearch/plugins/opensearch-security/tools/securityadmin.sh`):
