@@ -9,8 +9,6 @@ class nagios::check::clickhouse_keeper (
   $ensure                             = undef,
   $plugin                             = 'check_zookeeper',
   # Keys
-  $args_zk_avg_latency                = '-w 1 -c 10',
-  $args_zk_max_latency                = '-w 10 -c 20',
   $args_zk_outstanding_requests       = '-w 10 -c 20',
   $args_zk_open_file_descriptor_count = '-w 3481 -c 3890',
   # Leader only keys
@@ -41,9 +39,9 @@ class nagios::check::clickhouse_keeper (
   $globalargs = strip("${arg_s}${args}")
 
   # Modes-specific definition
+  # No zk_avg_latency nor zk_max_latency: the values are cumulative since start
+  # (or last 'srst'), so alerts would remain long after any latency spike
   nagios::check::clickhouse_keeper::key { [
-    'zk_avg_latency',
-    'zk_max_latency',
     'zk_outstanding_requests',
     'zk_open_file_descriptor_count',
     # Not available in clickhouse keeper

@@ -542,7 +542,6 @@ You can either selectively disable some :
 ```yaml
 # Disable some checks (keys)
 nagios::check::zookeeper::keys_disabled:
-  - 'zk_max_latency'
   - 'zk_outstanding_requests'
 ```
 
@@ -551,7 +550,7 @@ Or selectively enable some :
 ```yaml
 # Enable only the following checks (keys)
 nagios::check::zookeeper::keys_enabled:
-  - 'zk_avg_latency'
+  - 'zk_outstanding_requests'
   - 'zk_open_file_descriptor_count'
 ```
 
@@ -560,7 +559,7 @@ warning and critical values as needed :
 
 ```yaml
 # Tweak some check values
-nagios::check::zookeeper::args_zk_avg_latency: '--warning=1 --critical=10'
+nagios::check::zookeeper::args_zk_outstanding_requests: '--warning=20 --critical=50'
 ```
 
 The checks connect to `localhost:2181` by default. To use something else :

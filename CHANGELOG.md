@@ -17,6 +17,8 @@
 * Keep the check_opensearch nrpe snippets Sensitive when pass is.
 * Fix missing space after the check_rabbitmq nodename from the fact.
 * Default check_zookeeper and check_clickhouse_keeper to --servers=localhost:2181.
+* Remove zk_avg_latency and zk_max_latency from the zookeeper and
+  clickhouse_keeper checks, since the values are cumulative since start.
 * Fix check_zookeeper invalid escape sequence warnings with recent python.
 
 #### 2026-12-17 - 2.0.2
