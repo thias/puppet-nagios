@@ -10,7 +10,7 @@ define nagios::check::clickhouse_keeper::key () {
 
   # Get the variables we need
   $check_title   = $::nagios::client::host_name
-  $args          = $::nagios::check::clickhouse_keeper::args
+  $globalargs    = $::nagios::check::clickhouse_keeper::globalargs
   $keys_enabled  = $::nagios::check::clickhouse_keeper::keys_enabled
   $keys_disabled = $::nagios::check::clickhouse_keeper::keys_disabled
   $ensure        = $::nagios::check::clickhouse_keeper::ensure
@@ -26,7 +26,7 @@ define nagios::check::clickhouse_keeper::key () {
     nagios::client::nrpe_file { "check_${key}":
       ensure => $ensure,
       plugin => $plugin,
-      args   => "${args} --output=nagios --key=${title} ${args_key}",
+      args   => "${globalargs} --output=nagios --key=${title} ${args_key}",
     }
     nagios::service { "check_${key}_${check_title}":
       ensure              => $ensure,

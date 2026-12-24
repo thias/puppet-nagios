@@ -569,6 +569,10 @@ The checks connect to `localhost:2181` by default. To use something else :
 nagios::check::zookeeper::args: '--servers=localhost:2182'
 ```
 
+The `clickhouse_keeper` checks use the same plugin and the same default. Set
+`nagios::check::clickhouse_keeper::args` if your keeper listens on another port,
+such as ClickHouse's own default of 9181.
+
 When `nagios::check::zookeeper::leader` is set to `true`, the following
 additional checks are enabled by default:
 * `zk_pending_syncs`

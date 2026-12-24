@@ -16,7 +16,7 @@
 * Sensitive is now accepted for redis_mdbs pass (still exported in plain text).
 * Keep the check_opensearch nrpe snippets Sensitive when pass is.
 * Fix missing space after the check_rabbitmq nodename from the fact.
-* Default check_zookeeper to --servers=localhost:2181.
+* Default check_zookeeper and check_clickhouse_keeper to --servers=localhost:2181.
 * Fix check_zookeeper invalid escape sequence warnings with recent python.
 
 #### 2026-12-17 - 2.0.2
