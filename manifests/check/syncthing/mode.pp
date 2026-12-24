@@ -31,7 +31,11 @@ define nagios::check::syncthing::mode (
   } else {
     $ensure_mode = $ensure
     # Get the args passed to the main class for our mode
-    $fullargs = strip("${globalargs} --action check_${mode} $args_mode")
+    # Keep the full args (and so the nrpe snippet) Sensitive when $globalargs is
+    $fullargs = $globalargs ? {
+      Sensitive => Sensitive(strip("${globalargs.unwrap} --action check_${mode} ${args_mode}")),
+      default   => strip("${globalargs} --action check_${mode} ${args_mode}"),
+    }
 
   }
 

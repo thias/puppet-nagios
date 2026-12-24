@@ -4,7 +4,7 @@ class nagios::check::syncthing (
   # common args for all modes 'as-is' for the check script
   $args                     = '',
   # common args for all modes as individual parameters
-  $api_key                  = undef,
+  Optional[Variant[String, Sensitive[String]]] $api_key = undef,
   # modes selectively enabled and/or disabled
   $modes_enabled            = [],
   $modes_disabled           = [],
@@ -27,13 +27,23 @@ class nagios::check::syncthing (
   }
 
   # Set options from parameters unless already set inside args
+  # $api_key may be Sensitive, but the check command line needs the plain value
+  $api_key_plain = $api_key ? {
+    Sensitive => $api_key.unwrap,
+    default   => $api_key,
+  }
   if $args !~ /-X/ and $api_key != undef {
-    $arg_x = "-X ${api_key} "
+    $arg_x = "-X ${api_key_plain} "
   } else {
     $arg_x = ''
   }
 
-  $globalargs = strip("-H localhost ${arg_x}${args}")
+  $globalargs_plain = strip("-H localhost ${arg_x}${args}")
+  # Keep the args (and so the nrpe snippet) Sensitive when $api_key is
+  $globalargs = $api_key ? {
+    Sensitive => Sensitive($globalargs_plain),
+    default   => $globalargs_plain,
+  }
 
   $modes = [
     'alive',

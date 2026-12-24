@@ -8,6 +8,14 @@
 * Add Apache Traffic Server check (nagios_trafficserver fact + check_http).
 * Sensitive can now be used for check_clickhouse args.
 * Update check_zookeeper and add check_clickhouse_keeper.
+* Sensitive can now be used for check_ipa_replication bind_pass.
+* Sensitive can now be used for check_mongodb.
+* Sensitive can now be used for check_rabbitmq.
+* Sensitive can now be used for check_redis and check_redis_sentinel pass.
+* Sensitive can now be used for check_syncthing api_key.
+* Sensitive is now accepted for redis_mdbs pass (still exported in plain text).
+* Keep the check_opensearch nrpe snippets Sensitive when pass is.
+* Fix missing space after the check_rabbitmq nodename from the fact.
 
 #### 2026-12-17 - 2.0.2
 * Improve disk_usage_projection check and remove bc dependency (#238, @jpfir).

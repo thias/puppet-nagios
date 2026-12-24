@@ -5,7 +5,7 @@ class nagios::check::rabbitmq (
   $args                         = '',
   # common args for all modes as individual parameters
   $user                         = undef,
-  $pass                         = undef,
+  Optional[Variant[String, Sensitive[String]]] $pass = undef,
   $nodename                     = undef,
   $virtualhost                  = undef,
   # modes selectively enabled and/or disabled
@@ -38,8 +38,13 @@ class nagios::check::rabbitmq (
   } else {
     $arg_u = ''
   }
+  # $pass may be Sensitive, but the check command line needs the plain value
+  $pass_plain = $pass ? {
+    Sensitive => $pass.unwrap,
+    default   => $pass,
+  }
   if $args !~ /-p/ and $pass != undef {
-    $arg_p = "-p ${pass} "
+    $arg_p = "-p ${pass_plain} "
   } else {
     $arg_p = ''
   }
@@ -47,14 +52,19 @@ class nagios::check::rabbitmq (
     $arg_d = "-n ${nodename} "
   } else {
     $nodename_f = getvar('::nagios_rabbitmq_nodename')
-    $arg_d = "-n ${nodename_f}"
+    $arg_d = "-n ${nodename_f} "
   }
   if $args !~ /-v/ and $virtualhost != undef {
     $arg_c = "-v ${virtualhost} "
   } else {
     $arg_c = ''
   }
-  $globalargs = strip("${arg_u}${arg_p}${arg_d}${arg_c}${args}")
+  $globalargs_plain = strip("${arg_u}${arg_p}${arg_d}${arg_c}${args}")
+  # Keep the args (and so the nrpe snippet) Sensitive when $pass is
+  $globalargs = $pass ? {
+    Sensitive => Sensitive($globalargs_plain),
+    default   => $globalargs_plain,
+  }
 
   $modes = [
     'connection_count',

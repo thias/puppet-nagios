@@ -1,7 +1,7 @@
 define nagios::check::redis_mdbs (
   $ensure = undef,
   $modes  = {},
-  $pass   = undef,
+  Optional[Variant[String, Sensitive[String]]] $pass = undef,
   $fqdn,
   $port,
 ) {
@@ -11,8 +11,15 @@ define nagios::check::redis_mdbs (
   $arg_port = "-p ${port} "
   $arg_domain = "-H ${fqdn} "
 
+  # $pass may be Sensitive, but it is NOT protected here: it ends up in the
+  # check_command of an exported nagios_service, so it is still in plain text in
+  # the catalog, PuppetDB and the nagios server configuration.
+  $pass_plain = $pass ? {
+    Sensitive => $pass.unwrap,
+    default   => $pass,
+  }
   if $pass != undef {
-    $arg_pass = "-x ${pass} "
+    $arg_pass = "-x ${pass_plain} "
   } else {
     $arg_pass = ''
   }

@@ -2,7 +2,7 @@ class nagios::check::ipa_replication (
   $ensure                   = undef,
   $args                     = '',
   $bind_dn                  = undef,
-  $bind_pass                = undef,
+  Optional[Variant[String, Sensitive[String]]] $bind_pass = undef,
   $ldap_uri                 = 'ldaps://localhost',
   $package                  = [ 'python-ldap', 'pynag'],
   $check_title              = $::nagios::client::host_name,
@@ -25,13 +25,23 @@ class nagios::check::ipa_replication (
   } else {
     $arg_d = ''
   }
+  # $bind_pass may be Sensitive, but the check command line needs the plain value
+  $bind_pass_plain = $bind_pass ? {
+    Sensitive => $bind_pass.unwrap,
+    default   => $bind_pass,
+  }
   if $args !~ /-w/ and $bind_pass != undef {
-    $arg_p = "-w ${bind_pass} "
+    $arg_p = "-w ${bind_pass_plain} "
   } else {
     $arg_p = ''
   }
 
-  $globalargs = strip(" ${arg_u}${arg_d}${arg_p}${args}")
+  $globalargs_plain = strip(" ${arg_u}${arg_d}${arg_p}${args}")
+  # Keep the args (and so the nrpe snippet) Sensitive when $bind_pass is
+  $globalargs = $bind_pass ? {
+    Sensitive => Sensitive($globalargs_plain),
+    default   => $globalargs_plain,
+  }
 
 
   nagios::client::nrpe_plugin { 'check_ipa_replication':

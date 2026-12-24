@@ -100,12 +100,17 @@ class nagios::check::opensearch (
           default => $mode_args[$mode]
         }
       }
-      $fullargs = strip("${globalargs} ${args_mode}")
+      $fullargs_plain = "${strip("${globalargs} ${args_mode}")} -t ${command}"
+      # Keep the args (and so the nrpe snippet) Sensitive when $pass is
+      $fullargs = $pass ? {
+        Sensitive => Sensitive($fullargs_plain),
+        default   => $fullargs_plain,
+      }
 
       nagios::client::nrpe_file { "check_opensearch_${mode}":
       ensure  => $ensure,
       plugin  => 'opensearch_check_nrpe.sh',
-      args    => "$fullargs -t ${command}",
+      args    => $fullargs,
       require => File['/usr/lib64/nagios/plugins/opensearch_check_nrpe.sh'],
       }
 

@@ -444,6 +444,8 @@ nagios::check::mongodb::pass: 'mysupersecretpassword'
 
 ```
 
+`pass` may be Sensitive.
+
 ```javascript
 db.createUser(
   {
@@ -628,6 +630,8 @@ nagios::check::rabbitmq::user: 'nagios'
 nagios::check::rabbitmq::pass: 'mysupersecretpassword'
 ```
 
+`pass` may be Sensitive.
+
 The single `rabbitmq` script has many different 'modes', which are all
 enabled by default.
 
@@ -688,6 +692,10 @@ warning and critical values as needed :
 nagios::check::redis::args_response_time: '0.005,0.010' # Warning,Critical
 nagios::check::redis::args_hitrate: '70,100' # Warning,Critical
 ```
+
+If redis requires a password, set `nagios::check::redis::pass`, which may be
+Sensitive.
+
 ### Redis Sentinel
 
 The `redis_sentinel` check is enable by default. This check will validate the number of healthy redis slaves and sentinels
@@ -702,6 +710,9 @@ warning and critical values as needed :
 # Tweak some check values
 nagios::check::redis_sentinel::args: '-c 0,2 -w 0,2' # Slaves,Sentinels
 ```
+
+If a password is required, set `nagios::check::redis_sentinel::pass`, which may
+be Sensitive.
 
 ### Multiple Databases - Sentinels
 If you want to monitor multiple redis databases on a single host you must use the definition `nagios::check::redis::mdbs`
@@ -727,6 +738,10 @@ On the other hand, if you want monitor multiple sentinels on a single host you m
 
 Note: In these kinds of scenarios the plugins will run on the Nagios Server. The nrpe agent won't be used to perform these checks.
 
+The `pass` parameter of `nagios::check::redis_mdbs` accepts a Sensitive value, but
+does not keep it secret: it is part of the exported service's `check_command`, so
+it remains in plain text in PuppetDB and in the Nagios server configuration.
+
 ## RHEL Identity Manager
 
 RHEL IDM manages few services. In this module we only monitor the following:
@@ -747,6 +762,8 @@ nagios::check::krb5::keytab: '/path/to/auth/keytab/file'
 nagios::check::krb5::principal: 'nagios_user'
 nagios::check::krb5::realm: 'DUMMY.DOMAIN.COM'
 ```
+
+`bind_pass` may be Sensitive. `keytab` is only the path to the file, not a secret.
 
 In order to get the keytab file please read the documentation of the `ktutils` command
 
@@ -795,7 +812,7 @@ nagios::check::opensearch::user: 'nagios'
 nagios::check::opensearch::pass: 'mysupersecretpassword'
 ```
 
-`pass` also accepts a `Sensitive` value (for example from `lookup_options` with `convert_to: Sensitive` or an eyaml-backed key); it is unwrapped for the check command line.
+`pass` also accepts a `Sensitive` value (for example from `lookup_options` with `convert_to: Sensitive` or an eyaml-backed key); it is unwrapped for the check command line, and the resulting nrpe snippet is kept Sensitive.
 
 ### Example user creation (OpenSearch Security plugin)
 
@@ -1136,6 +1153,8 @@ You'll need to they API key from your node.
 ```yaml
 nagios::check::syncthing::api_key: 'l0r2m1psumd0l0rs1t4m3tC0ns3ct3tur'
 ```
+
+`api_key` may be Sensitive.
 
 You can enable and disable modes as with the previous checks with
 the `modes_enabled` and `modes_disabled` parameters

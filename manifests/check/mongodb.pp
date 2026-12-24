@@ -5,7 +5,7 @@ class nagios::check::mongodb (
   $args                         = '',
   # common args for all modes as individual parameters
   $user                         = undef,
-  $pass                         = undef,
+  Optional[Variant[String, Sensitive[String]]] $pass = undef,
   $database                     = undef,
   $collection                   = undef,
   # modes selectively enabled and/or disabled
@@ -77,8 +77,13 @@ class nagios::check::mongodb (
   } else {
     $arg_u = ''
   }
+  # $pass may be Sensitive, but the check command line needs the plain value
+  $pass_plain = $pass ? {
+    Sensitive => $pass.unwrap,
+    default   => $pass,
+  }
   if $args !~ /-p/ and $pass != undef and $arbiter != true {
-    $arg_p = "-p ${pass} "
+    $arg_p = "-p ${pass_plain} "
   } else {
     $arg_p = ''
   }
@@ -92,7 +97,12 @@ class nagios::check::mongodb (
   } else {
     $arg_c = ''
   }
-  $globalargs = strip("-D ${arg_u}${arg_p}${arg_d}${arg_c}${args}")
+  $globalargs_plain = strip("-D ${arg_u}${arg_p}${arg_d}${arg_c}${args}")
+  # Keep the args (and so the nrpe snippet) Sensitive when $pass is
+  $globalargs = $pass ? {
+    Sensitive => Sensitive($globalargs_plain),
+    default   => $globalargs_plain,
+  }
 
   # -----------------------------------------------------------
   # ENGINE DETECTION LOGIC

@@ -30,7 +30,11 @@ define nagios::check::mongodb::mode (
     $ensure_mode = $ensure
     # Get the args passed to the main class for our mode
     $args_mode = getvar("::nagios::check::mongodb::args_${mode}")
-    $fullargs = strip("${globalargs} -A ${title} ${args_mode}")
+    # Keep the full args (and so the nrpe snippet) Sensitive when $globalargs is
+    $fullargs = $globalargs ? {
+      Sensitive => Sensitive(strip("${globalargs.unwrap} -A ${title} ${args_mode}")),
+      default   => strip("${globalargs} -A ${title} ${args_mode}"),
+    }
 
   }
 

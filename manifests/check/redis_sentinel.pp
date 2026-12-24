@@ -3,7 +3,7 @@ class nagios::check::redis_sentinel (
   $package                  = 'rubygem-redis',
   $args                     = '',
   $master                   = undef,
-  $pass                     = undef,
+  Optional[Variant[String, Sensitive[String]]] $pass = undef,
   $check_title              = $::nagios::client::host_name,
   $servicegroups            = 'redis',
   $check_period             = $::nagios::client::service_check_period,
@@ -26,12 +26,22 @@ class nagios::check::redis_sentinel (
       $arg_m = ' -m localhost'
       notify{'redis_sentinel monitoring check requires master parameter':}
     }
+    # $pass may be Sensitive, but the check command line needs the plain value
+    $pass_plain = $pass ? {
+      Sensitive => $pass.unwrap,
+      default   => $pass,
+    }
     if $args !~ /-a/ and $pass != undef {
-      $arg_a = " -a ${pass}"
+      $arg_a = " -a ${pass_plain}"
     } else {
       $arg_a = ''
     }
-    $final_args = "-H localhost${arg_m}${arg_a} ${args}"
+    $final_args_plain = "-H localhost${arg_m}${arg_a} ${args}"
+    # Keep the args (and so the nrpe snippet) Sensitive when $pass is
+    $final_args = $pass ? {
+      Sensitive => Sensitive($final_args_plain),
+      default   => $final_args_plain,
+    }
   }
 
   nagios::client::nrpe_file { 'check_sentinel_master_health':

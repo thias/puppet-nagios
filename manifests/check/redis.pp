@@ -5,7 +5,7 @@ class nagios::check::redis (
   $args                         = '',
   # common args for all modes as individual parameters
   $database                     = undef,
-  $pass                         = undef,
+  Optional[Variant[String, Sensitive[String]]] $pass = undef,
   # modes selectively enabled and/or disabled
   $modes_enabled                = [],
   $modes_disabled               = [],
@@ -40,13 +40,23 @@ class nagios::check::redis (
   } else {
     $arg_d = ''
   }
+  # $pass may be Sensitive, but the check command line needs the plain value
+  $pass_plain = $pass ? {
+    Sensitive => $pass.unwrap,
+    default   => $pass,
+  }
   if $args !~ /-x/ and $pass != undef {
-    $arg_p = "-x ${pass} "
+    $arg_p = "-x ${pass_plain} "
   } else {
     $arg_p = ''
   }
 
-  $globalargs = strip("-H localhost ${arg_d}${arg_p}${args}")
+  $globalargs_plain = strip("-H localhost ${arg_d}${arg_p}${args}")
+  # Keep the args (and so the nrpe snippet) Sensitive when $pass is
+  $globalargs = $pass ? {
+    Sensitive => Sensitive($globalargs_plain),
+    default   => $globalargs_plain,
+  }
 
   $modes = [
     'blocked_clients',
