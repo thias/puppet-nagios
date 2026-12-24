@@ -10,7 +10,7 @@ define nagios::check::zookeeper::key () {
 
   # Get the variables we need
   $check_title   = $::nagios::client::host_name
-  $args          = $::nagios::check::zookeeper::args
+  $globalargs    = $::nagios::check::zookeeper::globalargs
   $keys_enabled  = $::nagios::check::zookeeper::keys_enabled
   $keys_disabled = $::nagios::check::zookeeper::keys_disabled
   $ensure        = $::nagios::check::zookeeper::ensure
@@ -26,7 +26,7 @@ define nagios::check::zookeeper::key () {
     nagios::client::nrpe_file { "check_${key}":
       ensure => $ensure,
       plugin => $plugin,
-      args   => "${args} --output=nagios --key=${title} ${args_key}",
+      args   => "${globalargs} --output=nagios --key=${title} ${args_key}",
     }
     nagios::service { "check_${key}_${check_title}":
       ensure              => $ensure,

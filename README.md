@@ -560,7 +560,13 @@ warning and critical values as needed :
 
 ```yaml
 # Tweak some check values
-nagios::check::zookeeper::zk_avg_latency: '--warning=1 --critical=10'
+nagios::check::zookeeper::args_zk_avg_latency: '--warning=1 --critical=10'
+```
+
+The checks connect to `localhost:2181` by default. To use something else :
+
+```yaml
+nagios::check::zookeeper::args: '--servers=localhost:2182'
 ```
 
 When `nagios::check::zookeeper::leader` is set to `true`, the following

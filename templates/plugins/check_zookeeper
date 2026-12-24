@@ -269,29 +269,29 @@ class ZooKeeperServer(object):
         while h.readline().strip(): pass
 
         for line in h.readlines():
-            m = re.match('Latency min/avg/max: (\d+)/(\d+)/(\d+)', line)
+            m = re.match(r'Latency min/avg/max: (\d+)/(\d+)/(\d+)', line)
             if m is not None:
                 result['zk_min_latency'] = int(m.group(1))
                 result['zk_avg_latency'] = int(m.group(2))
                 result['zk_max_latency'] = int(m.group(3))
                 continue
 
-            m = re.match('Received: (\d+)', line)
+            m = re.match(r'Received: (\d+)', line)
             if m is not None:
                 result['zk_packets_received'] = int(m.group(1))
                 continue
 
-            m = re.match('Sent: (\d+)', line)
+            m = re.match(r'Sent: (\d+)', line)
             if m is not None:
                 result['zk_packets_sent'] = int(m.group(1))
                 continue
 
-            m = re.match('Alive connections: (\d+)', line)
+            m = re.match(r'Alive connections: (\d+)', line)
             if m is not None:
                 result['zk_num_alive_connections'] = int(m.group(1))
                 continue
 
-            m = re.match('Outstanding: (\d+)', line)
+            m = re.match(r'Outstanding: (\d+)', line)
             if m is not None:
                 result['zk_outstanding_requests'] = int(m.group(1))
                 continue
@@ -301,32 +301,32 @@ class ZooKeeperServer(object):
                 result['zk_server_state'] = m.group(1)
                 continue
 
-            m = re.match('Node count: (\d+)', line)
+            m = re.match(r'Node count: (\d+)', line)
             if m is not None:
                 result['zk_znode_count'] = int(m.group(1))
                 continue
 
-            m = re.match('Watch count: (\d+)', line)
+            m = re.match(r'Watch count: (\d+)', line)
             if m is not None:
                 result['zk_watch_count'] = int(m.group(1))
                 continue
 
-            m = re.match('Ephemerals count: (\d+)', line)
+            m = re.match(r'Ephemerals count: (\d+)', line)
             if m is not None:
                 result['zk_ephemerals_count'] = int(m.group(1))
                 continue
 
-            m = re.match('Approximate data size: (\d+)', line)
+            m = re.match(r'Approximate data size: (\d+)', line)
             if m is not None:
                 result['zk_approximate_data_size'] = int(m.group(1))
                 continue
 
-            m = re.match('Open file descriptor count: (\d+)', line)
+            m = re.match(r'Open file descriptor count: (\d+)', line)
             if m is not None:
                 result['zk_open_file_descriptor_count'] = int(m.group(1))
                 continue
 
-            m = re.match('Max file descriptor count: (\d+)', line)
+            m = re.match(r'Max file descriptor count: (\d+)', line)
             if m is not None:
                 result['zk_max_file_descriptor_count'] = int(m.group(1))
                 continue
@@ -338,7 +338,7 @@ class ZooKeeperServer(object):
                 result['zk_zxid_epoch']   = int(m.group(1), 16) >>32 # high 32 bits
                 continue
 
-            m = re.match('Proposal sizes last/min/max: (\d+)/(\d+)/(\d+)', line)
+            m = re.match(r'Proposal sizes last/min/max: (\d+)/(\d+)/(\d+)', line)
             if m is not None:
                 result['zk_last_proposal_size'] = int(m.group(1))
                 result['zk_min_proposal_size'] = int(m.group(2))

@@ -29,6 +29,15 @@ class nagios::check::zookeeper (
     Nagios_service { notification_period => $::nagios_check_zookeeper_notification_period }
   }
 
+  # The list of servers is mandatory for the plugin, so default to the local one
+  # unless already set inside args
+  if "${args}" !~ /(^|\s)(-s|--server)/ {
+    $arg_s = '--servers=localhost:2181 '
+  } else {
+    $arg_s = ''
+  }
+  $globalargs = strip("${arg_s}${args}")
+
   # Modes-specific definition
   nagios::check::zookeeper::key { [
     'zk_avg_latency',
